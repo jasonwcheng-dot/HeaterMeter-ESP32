@@ -11,8 +11,8 @@ struct FakeAds {
   std::vector<uint8_t> read();
 };
 struct FakeLcd {
-  bool present = true, light = false, high = true, eWas = false, cg = false;
-  uint8_t bits = 0, addr = 0, pinsWas = 0; bool four = false;
+  bool present = true; int nacks = 0; bool light = false, high = true, eWas = false, cg = false;
+  int threes = 0, lastThrees = 0; uint8_t bits = 0, addr = 0, pinsWas = 0; bool four = false;
   uint8_t ram[128], glyph[64];
   FakeLcd() { memset(ram, ' ', sizeof ram); }
   void pins(uint8_t p);
@@ -29,6 +29,7 @@ public:
   size_t write(uint8_t b) { tx.push_back(b); return 1; }
   uint8_t endTransmission() {
     if (addr == 0x48 && ads.present) { ads.write(tx); return 0; }
+    if (addr == 0x27 && screen.present && screen.nacks > 0) { --screen.nacks; return 2; }
     if (addr == 0x27 && screen.present) { for (uint8_t b : tx) screen.pins(b); return 0; }
     return 2;
   }

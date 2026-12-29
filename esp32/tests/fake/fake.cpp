@@ -8,7 +8,7 @@ int pinLevel[64]; uint32_t buzzerDuty;
 struct PinInit { PinInit() { for (int &p : pinLevel) p = HIGH; } } pinInit;
 void pinMode(int, int) {}
 int digitalRead(int p) { return pinLevel[p]; }
-bool ledcAttach(uint8_t, uint32_t, uint8_t) { return true; }
+uint32_t buzzerHz; bool ledcAttach(uint8_t, uint32_t hz, uint8_t) { buzzerHz = hz; return true; }
 bool ledcWrite(uint8_t, uint32_t d) { buzzerDuty = d; return true; }
 
 void FakeAds::write(const std::vector<uint8_t> &d) {
@@ -32,7 +32,11 @@ void FakeLcd::pins(uint8_t p) {
   light = p & 8;
   if ((pinsWas & 4) && !(p & 4)) {
     uint8_t n = pinsWas >> 4; bool rs = pinsWas & 1;
-    if (!four) { if (n == 2) four = true; }
+    // Three 3s then a 2 switch to 4-bit mode from any state, even half way through a byte
+    threes = (n == 3 && !rs) ? threes + 1 : 0;
+    if (lastThrees >= 3 && n == 2 && !rs) { four = true; high = true; threes = lastThrees = 0; pinsWas = p; return; }
+    lastThrees = threes;
+    if (!four) ;
     else if (high) { bits = n << 4; high = false; }
     else { high = true; byte(bits | n, rs); }
   }

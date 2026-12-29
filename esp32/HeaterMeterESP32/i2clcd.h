@@ -38,8 +38,10 @@ private:
   uint8_t _mirrored[ROWS][COLS];
   uint8_t _glyphs[8][8] = {};
   uint8_t _glyphsChanged = 0;
+  unsigned long _lastStart = 0;
 
   bool probe(void);
+  void start(void);
   void sendNibble(uint8_t nibble);
   void send(uint8_t value, uint8_t rs);
   void mirror(void);

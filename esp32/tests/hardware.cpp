@@ -3,7 +3,7 @@
 #include "econfig.h"
 #include <Wire.h>
 #include <Preferences.h>
-extern int pinLevel[64]; extern uint32_t buzzerDuty;
+extern int pinLevel[64]; extern uint32_t buzzerDuty, buzzerHz;
 static int passed, failed;
 #define CHECK(c) do { if (c) ++passed; else { ++failed; printf("FAILED line %d: %s  [%s|%s] pit %.1f%c\n", __LINE__, #c, screen.row(0).c_str(), screen.row(1).c_str(), pid.Probes[0]->Temperature, pid.Probes[0]->getTempStatus()); } } while (0)
 static void run(unsigned long ms) { for (unsigned long t = fakeMillis + ms; fakeMillis < t;) { ++fakeMillis; hmcoreLoop(); } }
@@ -70,8 +70,26 @@ int main(int argc, char **argv) {
     toReset(); press(PIN_BTN_UP); press(PIN_BTN_RIGHT); CHECK(pid.getSetPoint() == 225); press(PIN_BTN_LEFT);
     // Alarm: buzzer, screen, any button silences
     Serial.in = "/set?al=0,150\n"; run(1500); plug(0, 100); run(3000); plug(0, 200); run(3000); CHECK(shows("ALARM HIGH"));
-    bool beeped = false; for (int i = 0; i < 1500; ++i) { run(1); beeped |= buzzerDuty != 0; } CHECK(beeped);
+    bool beeped = false; for (int i = 0; i < 1500; ++i) { run(1); beeped |= buzzerDuty != 0; } CHECK(beeped); CHECK(buzzerHz == 4000);
+    int on = 0; while (buzzerDuty) run(1); while (!buzzerDuty) run(1); while (buzzerDuty) { run(1); ++on; } CHECK(on >= 98 && on <= 103);
     press(PIN_BTN_UP); run(2000); CHECK(!shows("ALARM")); CHECK(buzzerDuty == 0);
+    // A screen that misses a message, loses power or is garbled must recover, not freeze
+    Serial.in = "/set?al=0,-1\n"; run(500);
+    plug(0, 205); screen.nacks = 1; run(6000); CHECK(shows("Pit:205"));
+    screen.present = false; plug(0, 210); run(5000); screen = FakeLcd(); run(5000); CHECK(shows("Pit:210"));
+    memset(screen.ram, 'x', sizeof screen.ram); screen.high = false; run(61000); CHECK(shows("Pit:210")); CHECK(!shows("x"));
+    // An ADS1115 that resets in the middle of a reading must not add a false one
+    double worst = 0; for (int i = 0; i < 300; ++i) { run(37); ads.config = 0x8583; ads.busy = false; ads.result = 0; run(200); if (pit.hasTemperature()) worst = max(worst, fabs(pit.Temperature - 210.1)); } CHECK(worst < 0.5);
+    // A shorted probe is no temperature
+    double v = ads.volts[0]; ads.volts[0] = 0; run(3000); CHECK(!pit.hasTemperature()); CHECK(pid.getPidOutput() == 0); ads.volts[0] = v; run(3000);
+    // Commands with impossible values
+    for (const char *c : {"/set?sp=65536F", "/set?sp=40000F"}) { Serial.in = std::string(c) + "\n"; run(100); CHECK(pid.getSetPoint() == 1000); }
+    float a0 = pit.Steinhart[0];
+    for (const char *c : {"/set?pc0,1e99", "/set?pc0,nan", "/set?pidpnan", "/set?pidi1e99", "/set?pc1,,,,,7", "/set?pc0,,,,,3", "/set?sp=", "/set?pc", "/set?pn", "/set?pid", "/set?", "/"}) { Serial.in = std::string(c) + "\n"; run(1100); }
+    CHECK(pit.Steinhart[0] == a0); CHECK(isfinite(pid.Pid[PIDP]) && isfinite(pid.Pid[PIDI])); CHECK(pit.getProbeType() == PROBETYPE_INTERNAL); CHECK(pid.Probes[1]->getProbeType() == PROBETYPE_INTERNAL);
+    // The hidden diagnostics page
+    Serial.in = "/set?sp=225F\n"; run(1000); Serial.in = "r\n"; run(600); Serial.in = "r\n"; run(600); CHECK(shows("Manual fan mode")); Serial.in = "L\n"; run(2500); CHECK(shows("Thermis"));
+    for (int i = 0; i < 6; ++i) { press(PIN_BTN_RIGHT); if (i == 3) CHECK(shows("3V3=3300")); } press(PIN_BTN_LEFT, 1800); CHECK(shows("Pit:"));
     // Backlight, then settings that must survive a restart
     screen.light = true; Serial.in = "/set?lb=0\n"; run(100); CHECK(!screen.light); Serial.in = "/set?lb=50\n"; run(100); CHECK(screen.light);
     run(3000); int w = prefsWrites; for (int i = 0; i < 5; ++i) { Serial.in = "/set?ld=6," + std::to_string(100 + i) + "\n"; run(200); } run(3000); CHECK(prefsWrites == w + 1);

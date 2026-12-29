@@ -55,7 +55,14 @@ static void show() {
   if (s != last && s.find("> HeaterMeter <") == std::string::npos) printf("%lu [%s]\n", fakeMillis, s.c_str());
   last = s;
 }
-static void run(unsigned long ms) { for (unsigned long i = 0; i < ms; ++i) { ++fakeMillis; hmcoreLoop(); flushLog(); if (i % 50 == 0) show(); } }
+static void run(unsigned long ms) {
+  static int servo, backlight;
+  for (unsigned long i = 0; i < ms; ++i) {
+    ++fakeMillis; hmcoreLoop(); flushLog(); if (i % 50 == 0) show();
+    if (pid.getServoTarget() != servo) printf("%lu servo %d\n", fakeMillis, servo = pid.getServoTarget());
+    if (lcd.getBacklight() != backlight) printf("%lu backlight %d\n", fakeMillis, backlight = lcd.getBacklight());
+  }
+}
 static void press(unsigned char b, int ms = 120) { heldButton = b; settle(); run(ms); heldButton = 0; settle(); run(400); show(); }
 static void send(const char *s) { Serial.in += s; Serial.in += '\n'; run(20); }
 

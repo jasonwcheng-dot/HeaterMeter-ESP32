@@ -150,8 +150,11 @@ void storePidMode()
   config_store_byte(pidMode, mode);
 }
 
+#define SETPOINT_MAX 1000 // same limit as the menu
+
 void storeSetPoint(int sp)
 {
+  sp = min(sp, SETPOINT_MAX);
   // If the setpoint is >0 that's an actual setpoint.  
   // 0 or less is a manual fan speed
   if (sp > 0)
@@ -169,6 +172,7 @@ void storeSetPoint(int sp)
 
 static void storeProbeOffset(unsigned char probeIndex, int offset)
 {
+  offset = constrain(offset, -200, 200); // same limits as the menu
   unsigned char ofs = getProbeConfigOffset(probeIndex, offsetof( __eeprom_probe, tempOffset));
   if (ofs != 0)
   {
@@ -187,6 +191,9 @@ static void storeProbeOffsetLegacy(unsigned char probeIndex)
 
 static void storeProbeType(unsigned char probeIndex, unsigned char probeType)
 {
+  // Wireless and thermocouple probes aren't supported yet
+  if (probeType != PROBETYPE_DISABLED && probeType != PROBETYPE_INTERNAL)
+    return;
   unsigned char ofs = getProbeConfigOffset(probeIndex, offsetof( __eeprom_probe, probeType));
   if (ofs != 0)
   {
@@ -355,6 +362,8 @@ static void storePidParam(char which, float value)
     default:
       return;
   }
+  if (!isfinite(value))
+    return;
   pid.setPidConstant(k, value);
 
   unsigned char ofs = offsetof(__eeprom_data, pidConstants[0]);
@@ -425,8 +434,12 @@ static void storeProbeCoeff(unsigned char probeIndex, char *vals)
     else
     {
       float *fDest = &pid.Probes[probeIndex]->Steinhart[idx];
-      *fDest = atof(vals);
-      econfig_write_block(fDest, (void *)(uintptr_t)ofs, sizeof(float));
+      const float value = atof(vals);
+      if (isfinite(value))
+      {
+        *fDest = value;
+        econfig_write_block(fDest, (void *)(uintptr_t)ofs, sizeof(float));
+      }
       while (*vals && *vals != ',')
         ++vals;
     }
@@ -634,8 +647,7 @@ static void csvParseI(char *vals, csv_int_callback_t c)
 
 void storeLidParam(unsigned char idx, int val)
 {
-  if (val < 0)
-    val = 0;
+  val = constrain(val, 0, 65535);
 
   switch (idx)
   {
@@ -663,6 +675,7 @@ static void storeAlarmLimits(unsigned char idx, int val)
   unsigned char probeIndex = ALARM_ID_TO_PROBE(idx);
   if (probeIndex >= TEMP_COUNT) // also covers ALARM_ID_NONE
     return;
+  val = constrain(val, -32767, 32767);
   ProbeAlarm &a = pid.Probes[probeIndex]->Alarms;
   unsigned char alarmIndex = ALARM_ID_TO_IDX(idx);
   a.setThreshold(alarmIndex, val);
@@ -927,7 +940,8 @@ static void eepromLoadBaseConfig(unsigned char forceDefault)
     econfig_write_block(&config.base, 0, sizeof(__eeprom_data));
   }
   
-  pid.setSetPoint(config.base.setPoint);
+  pid.setSetPoint(config.base.setPoint > 0 && config.base.setPoint <= SETPOINT_MAX
+    ? config.base.setPoint : DEFAULT_CONFIG[0].setPoint);
   pid.LidOpenOffset = config.base.lidOpenOffset;
   pid.setLidOpenDuration(config.base.lidOpenDuration);
   memcpy(pid.Pid, config.base.pidConstants, sizeof(config.base.pidConstants));
@@ -983,6 +997,8 @@ static void eepromLoadProbeConfig(unsigned char forceDefault)
     else
       econfig_read_block(&config.probe, p, sizeof(__eeprom_probe));
 
+    if (config.probe.probeType != PROBETYPE_DISABLED)
+      config.probe.probeType = PROBETYPE_INTERNAL; // the only type supported so far
     pid.Probes[i]->loadConfig(&config.probe);
     // MIGRATION: Offset used to be signed char, now signed int. If old value is non-zero, 
     // move it to new location and clear old value (30 bytes of code space for this migration)

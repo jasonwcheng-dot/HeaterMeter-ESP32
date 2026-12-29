@@ -29,7 +29,8 @@ Unplug USB before changing any wiring.
 | ESP32-S3 pin | Connects to |
 | --- | --- |
 | GPIO 4, 5, 6, 7 | Left, Right, Up and Down buttons, each to GND |
-| GPIO 8 (SDA), GPIO 9 (SCL) | ADS1115 and screen |
+| GPIO 8 | SDA on the ADS1115 and the screen |
+| GPIO 9 | SCL on the ADS1115 and the screen |
 | GPIO 10 | Buzzer, other side to GND |
 
 | ADS1115 pin | Connects to |
@@ -45,7 +46,12 @@ For each probe, put a 10k resistor between its ADS1115 input and 3V3, and connec
 
 A3 measures the 3.3V supply, so small changes in it don't affect the readings. That leaves no input for food probe 3, which always shows as unplugged.
 
-**Don't connect a 5V screen's SDA and SCL straight to the ESP32.** Use a 3.3V screen, or put an I2C level shifter in those two wires.
+**Screen power depends on the screen:**
+
+- **3.3V screen:** connect VCC to 3V3 and GND to GND, with SDA and SCL straight to the ESP32.
+- **5V screen:** connect VCC to the 5V pin and GND to GND. Put an I2C level shifter in the SDA and SCL wires. Never connect them straight to the ESP32, because they can carry 5V.
+
+If the screen lights up but shows nothing or solid blocks, turn the small contrast screw on its I2C board.
 
 ## Upload
 
@@ -69,13 +75,16 @@ The default probe type is the ThermoWorks Pro-Series, as on the v4.3.
 
 1. Put the probe in stirred ice water. It should read 32°F. Expect up to about 2°F high here, because the converter input draws a little current. By calculation, that error falls below half a degree by 100°F.
 2. Put it in boiling water. It should read 212°F at sea level, and about 1.8°F less for each 1,000 feet of altitude.
-3. Unplug it. The screen should show "No Pit Probe" within about 2 seconds.
+3. Unplug it. The screen should show "No Pit Probe" within about 2 seconds. A shorted probe or its wiring shows the same message.
 
 ## Changes from the v4.3
 
 - **Reset config** happens only if you choose Yes and then press Right. On the v4.3, letting the menu time out on Yes also resets.
 - Screen brightness only switches the light on or off, because common I2C boards can't dim.
 - Settings are saved to flash about 2 seconds after the last change.
+- The serial port runs at 115200 baud instead of 38400, and accepts the one-letter button commands above.
+- A probe colder than about -10°F shows as unplugged.
+- Impossible settings sent over the serial port are limited or ignored.
 - Wireless probes, status LEDs and the raw noise report aren't included.
 
 ## What's missing
@@ -90,7 +99,7 @@ The default probe type is the ThermoWorks Pro-Series, as on the v4.3.
 
 `tests/run.sh` runs on a PC with bash and g++, no ESP32 needed.
 
-- It puts the original v4.3 source and this port through the same simulated session of cooks, button presses, alarms, commands and probe readings, then checks that everything they show and send is identical.
+- It puts the original v4.3 source and this port through the same simulated session of cooks, button presses, alarms, commands and probe readings, then checks that the screen text, serial reports and servo positions are identical. Both are built for a PC, so this doesn't reproduce the v4.3 chip itself. The version line, buzzer and diagnostics page aren't compared.
 - It checks the probe, screen, button and settings code against a simulated ADS1115 and screen.
 
 The simulation can't show how real parts behave. **This has not run on a real board yet.**

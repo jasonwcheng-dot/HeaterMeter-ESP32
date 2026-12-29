@@ -31,10 +31,15 @@ static uint8_t currentInput;
 static bool converting;
 static unsigned long startTime;
 
+// Single shot, input against GND, +/-4.096V range, 128 samples per second
+static uint16_t configFor(uint8_t input)
+{
+  return 0x8000 | ((4 + input) << 12) | 0x0200 | 0x0100 | 0x0080 | 0x0003;
+}
+
 static bool startConversion(uint8_t input)
 {
-  // Single shot, input against GND, +/-4.096V range, 128 samples per second
-  const uint16_t config = 0x8000 | ((4 + input) << 12) | 0x0200 | 0x0100 | 0x0080 | 0x0003;
+  const uint16_t config = configFor(input);
   Wire.beginTransmission(ADS1115_ADDR);
   Wire.write((uint8_t)0x01);
   Wire.write((uint8_t)(config >> 8));
@@ -111,7 +116,8 @@ void adcDoWork(void)
     {
       if (!(value & 0x8000) && millis() - startTime < 5 * CONVERSION_MS)
         return;
-      if ((value & 0x8000) && readRegister(0x00, &value))
+      // If the settings differ, the ADS1115 was reset and its result means nothing
+      if (value == configFor(currentInput) && readRegister(0x00, &value))
         addSample(currentInput, (int16_t)value);
     }
     currentInput = (currentInput + 1) % INPUT_COUNT;
@@ -147,7 +153,8 @@ static int inputForChannel(unsigned char pin)
 unsigned int analogReadOver(unsigned char pin, unsigned char bits)
 {
   if (pin == APIN_FFEEDBACK)
-    return 0; // no blower supply to measure yet
+    return 0; // No blower supply to measure yet. This must be a real reading before a
+              // blower is connected, or the voltage control will drive it to maximum.
 
   // The calculations expect 14 bits, made of 16 AVR readings of up to 1023.
   // Full scale means "no probe", so anything untrustworthy reads as that.

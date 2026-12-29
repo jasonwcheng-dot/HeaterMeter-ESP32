@@ -54,21 +54,28 @@ bool I2cLcd::begin(void)
 {
   memset(_text, ' ', sizeof(_text));
   memset(_mirrored, 0, sizeof(_mirrored));
-  if (!probe())
-    return false;
+  delay(50); // the screen needs this after power-up
+  if (probe())
+    start();
+  return _addr != 0;
+}
 
-  delay(50);
+// Sets the screen up from any state and has doWork() redraw everything
+void I2cLcd::start(void)
+{
+  _lastStart = millis();
   sendNibble(0x3); delay(5);
   sendNibble(0x3); delay(1);
   sendNibble(0x3); delay(1);
   sendNibble(0x2); delay(1); // 4-bit mode
   send(0x28, 0);             // two lines
-  send(0x08, 0);             // display off
-  send(0x01, 0); delay(2);   // clear
   send(0x06, 0);             // write left to right
   send(0x0c, 0);             // display on, no cursor
-  memset(_shown, ' ', sizeof(_shown));
-  return _addr != 0;
+  for (uint8_t row = 0; row < ROWS; ++row)
+    for (uint8_t col = 0; col < COLS; ++col)
+      _shown[row][col] = ~_text[row][col];
+  _glyphsChanged = 0xff;
+  _blinkShown = false;
 }
 
 void I2cLcd::clear(void)
@@ -115,16 +122,28 @@ void I2cLcd::setBacklight(uint8_t v, bool store)
 void I2cLcd::doWork(void)
 {
   mirror();
+
+  // A screen that misses one message would otherwise keep showing an old temperature.
+  // Look for a lost screen every 2 seconds, and redraw a working one every minute in
+  // case electrical noise has garbled it.
+  if (millis() - _lastStart >= (_addr == 0 ? 2000UL : 60000UL))
+  {
+    _lastStart = millis();
+    if (_addr != 0 || probe())
+      start();
+  }
   if (_addr == 0)
     return;
 
-  for (uint8_t g = 0; g < 8; ++g)
+  for (uint8_t g = 0; g < 8 && _addr != 0; ++g)
     if (_glyphsChanged & (1 << g))
     {
       send(0x40 | (g << 3), 0);
       for (uint8_t i = 0; i < 8; ++i)
         send(_glyphs[g][i] & 0x1f, LCD_RS);
     }
+  if (_addr == 0)
+    return;
   _glyphsChanged = 0;
 
   bool moved = false;
@@ -138,6 +157,8 @@ void I2cLcd::doWork(void)
       if (at != col)
         send(0x80 | (row ? 0x40 : 0x00) | col, 0);
       send(_text[row][col], LCD_RS);
+      if (_addr == 0)
+        return; // start() redraws it all once the screen answers again
       _shown[row][col] = _text[row][col];
       at = col + 1;
       moved = true;
