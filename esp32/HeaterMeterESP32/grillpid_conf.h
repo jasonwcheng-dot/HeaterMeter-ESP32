@@ -3,7 +3,7 @@
 #define GRILLPID_CALC_TEMP
 #define GRILLPID_SERIAL_ENABLED
 #define GRILLPID_SERVO_ENABLED
-#define GRILLPID_DYNAMIC_RANGE
+//#define GRILLPID_DYNAMIC_RANGE // AVR only: switches the ADC to its 1.1V reference
 //#define GRILLPID_FEEDVOLT_DEBUG
 
 #define TEMP_PIT    0
@@ -14,8 +14,6 @@
 #define TEMP_COUNT  4
 
 #define APIN_FFEEDBACK 1
-#define PIN_BLOWER  3
-#define PIN_SERVO   8
 
 // Use oversample/decimation to increase ADC resolution to 2^(10+n) bits n=[0..4]
 #define TEMP_OVERSAMPLE_BITS 4

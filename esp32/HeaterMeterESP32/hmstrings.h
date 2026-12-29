@@ -3,16 +3,14 @@
 #define __STRINGS_H__
 
 #include "serialxor.h"
-#include <avr/pgmspace.h>
+#include <pgmspace.h>
 
 #define CSV_DELIMITER ","
 
-#ifndef HM_BOARD_REV
-#define HM_BOARD_REV 'B'
-#endif
+#define HM_BOARD_REV 'E' // ESP32
 
 #define DEGREE "\xdf" // \xdf is the degree symbol on the Hitachi HD44780
-#define HM_VERSION "20210202"
+#define HM_VERSION "ESP32-0.1"
 
 const char LCD_LINE1_UNPLUGGED[] PROGMEM = "- No Pit Probe -";
 

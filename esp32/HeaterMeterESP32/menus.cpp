@@ -1,6 +1,6 @@
 // HeaterMeter Copyright 2019 Bryan Mayland <bmayland@capnbry.net>
 #include "Arduino.h"
-#include <avr/pgmspace.h>
+#include <pgmspace.h>
 #include "menus.h"
 
 MenuSystem::MenuSystem(const menu_definition_t *defs, const menu_transition_t *trans,
@@ -17,7 +17,7 @@ inline unsigned long MenuSystem::getTimeoutDuration(void) const
 
 inline handler_t MenuSystem::getHandler(void) const
 {
-  return (m_currMenu) ? (handler_t)pgm_read_word(&m_currMenu->handler) : 0;
+  return (m_currMenu) ? (handler_t)pgm_read_ptr(&m_currMenu->handler) : 0;
 }
 
 inline boolean MenuSystem::getHasLongpress(button_t button) const

@@ -18,11 +18,11 @@ struct __eeprom_probe
   char name[PROBE_NAME_SIZE];
   unsigned char probeType;
   char unused1; // was tempOffset;
-  int alarmLow;
-  int alarmHigh;
-  int tempOffset;  // was char unused1, unused2
+  int16_t alarmLow;
+  int16_t alarmHigh;
+  int16_t tempOffset;  // was char unused1, unused2
   float steinhart[STEINHART_COUNT];  // The last one is actually Rknown
-};
+} __attribute__((packed)); // int is 32 bits on the ESP32, so keep the AVR sizes and layout
 
 #define ALARM_IDX_LOW  0
 #define ALARM_IDX_HIGH 1
@@ -138,7 +138,7 @@ public:
 // OFF - Output, alarms, and lid detect disabled
 #define PIDMODE_OFF       4
 
-// oversampled analogRead from current freerunning ADC
+// Averaged reading of an ADC_* channel, scaled so the 3.3V supply is full scale
 unsigned int analogReadOver(unsigned char pin, unsigned char bits);
 // Range of the last ADC period for this pin, always 10bit >> 2
 unsigned char analogReadRange(unsigned char pin);
@@ -272,8 +272,6 @@ public:
   unsigned long getLastWorkMillis(void) const { return _lastWorkMillis; }
   unsigned char getPidIMax(void) const { return isPitTempReached() ? 100 : _fanMaxStartupSpeed; }
   unsigned char getAlarmId(void) const { return _alarmId; }
-  // Pin number for tracking and dumping raw ADC values
-  void setNoisePin(unsigned char pin);
 
   // PID output moving average
   float PidOutputAvg;

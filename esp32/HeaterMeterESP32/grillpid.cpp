@@ -1,262 +1,30 @@
 // HeaterMeter Copyright 2019 Bryan Mayland <bmayland@capnbry.net>
-// GrillPid uses TIMER1 COMPB vector, as well as modifies the waveform
-// generation mode of TIMER1. Blower output pin needs to be a hardware PWM pin.
-// Fan output is 489Hz phase-correct PWM
-// Servo output is 50Hz pulse duration
+// ESP32 port: the AVR timer and ADC interrupts are gone. Probe readings come from
+// adc_ads1115.cpp. Blower and servo positions are calculated but not driven yet.
 #include <math.h>
 #include <string.h>
-#include <util/atomic.h>
-#include <digitalWriteFast.h>
 
-#include "strings.h"
+#include "hmstrings.h"
 #include "grillpid.h"
 #include "ad8495_lin.h"
 
+#define bit_is_set(value, b) ((value) & (1 << (b))) // from avr-libc
+
 extern GrillPid pid;
 
-// For this calculation to work, ccpm()/8 must return a round number
-#define uSecToTicks(x) ((unsigned int)(clockCyclesPerMicrosecond() / 8) * x)
+// Servo ticks stay 0.5us, the same as TIMER1 on the 16MHz AVR
+#define uSecToTicks(x) (2U * (x))
 
 // LERP percentage o into the range [A,B]. B - A must be < 327
 #define mappct(o, a, b)  ((((int)b - (int)a) * (int)o / 100) + (int)a)
 
 #define DIFFMAX(x,y,d) ((x - y + d) <= (d*2U))
 
-#if defined(GRILLPID_SERVO_ENABLED)
-ISR(TIMER1_CAPT_vect)
+// Every blower write goes through here. This version has no blower output:
+// the value is only shown on the screen and serial port.
+static void blowerWrite(unsigned char value)
 {
-  unsigned int nextStep = pid.getServoStepNext(OCR1B);
-  if (nextStep != 0)
-  {
-    digitalWriteFast(PIN_SERVO, HIGH);
-    nextStep -= uSecToTicks(SERVO_BUSYWAIT);
-    // Add the current timer1 count to offset the delay of calculating
-    // the next move, and any interrupt latency due to the ADC code
-    OCR1B = TCNT1 + nextStep;
-  }
-}
-
-ISR(TIMER1_COMPB_vect)
-{
-#if SERVO_BUSYWAIT > 0
-  // COMPB (OCR1B) is triggered SERVO_BUSYWAIT usec before the switch time
-  unsigned int target = OCR1B + uSecToTicks(SERVO_BUSYWAIT);
-  while (TCNT1 < target)
-    ;
-#endif
-  digitalWriteFast(PIN_SERVO, LOW);
-}
-#endif
-
-// ADC pin to poll between every other ADC read, with low oversampling
-#define ADC_INTERLEAVE_HIGHFREQ 0
-
-static struct tagAdcState
-{
-  unsigned char top;       // Number of samples to take per reading
-  unsigned char cnt;       // count left to accumulate
-  unsigned long accumulator;  // total
-  unsigned char discard;   // Discard this many ADC readings
-  unsigned char thisHigh;  // High this period
-  unsigned char thisLow;   // Low this period
-  unsigned char pin;       // pin for which these readings were made
-  unsigned char pin_next;  // Nextnon-interleaved pin read
-  unsigned long analogReads[NUM_ANALOG_INPUTS]; // Current values
-  unsigned char analogRange[NUM_ANALOG_INPUTS]; // high-low on last period
-#if defined(GRILLPID_DYNAMIC_RANGE)
-  bool useBandgapReference[NUM_ANALOG_INPUTS]; // Use 1.1V reference instead of AVCC
-  unsigned int bandgapAdc;                     // 10-bit adc reading of BG with AVCC ref
-#endif
-  struct {
-    unsigned char dumpPeriod;
-    unsigned char pinRequested; // pin to record ADC data on next time it comes around
-    unsigned char pinData; // pin data[] contains, set after data is full
-    unsigned int data[256];
-  } noise;
-} adcState;
-
-ISR(ADC_vect)
-{
-  if (adcState.discard != 0)
-  {
-    --adcState.discard;
-    // Actually do the calculations for the previous set of reads while in the
-    // discard period of the next set of reads. Break the code up into chunks
-    // of roughly the same number of clock cycles.
-    if (adcState.discard == 2)
-    {
-      adcState.analogReads[adcState.pin] = adcState.accumulator;
-      adcState.analogRange[adcState.pin] = adcState.thisHigh - adcState.thisLow;
-    }
-    else if (adcState.discard == 1)
-    {
-      if (adcState.pin == adcState.noise.pinRequested)
-        adcState.noise.pinData = adcState.noise.pinRequested;
-      adcState.pin = ADMUX & 0x0f;
-      if (adcState.pin == adcState.noise.pinRequested)
-        adcState.noise.pinData = 0xff;
-      adcState.accumulator = 0;
-    }
-    else if (adcState.discard == 0)
-    {
-      adcState.thisHigh = 0;
-      adcState.thisLow = 0xff;
-      if (adcState.pin == ADC_INTERLEAVE_HIGHFREQ)
-      {
-        adcState.cnt = 4;
-        adcState.pin_next = (adcState.pin_next + 1) % NUM_ANALOG_INPUTS;
-        // Notice this doesn't check if pin_next is ADC_INTERLEAVE_HIGHFREQ, which
-        // means ADC_INTERLEAVE_HIGHFREQ will be checked twice in a row each loop
-        // Not worth the extra code to make that not happen
-      }
-      else
-        adcState.cnt = adcState.top;
-    }
-    return;
-  }
-
-  unsigned char pin = ADMUX & 0x0f;
-  if (adcState.cnt != 0)
-  {
-    --adcState.cnt;
-    unsigned int adc = ADC;
-    if (pin == adcState.noise.pinRequested)
-      adcState.noise.data[adcState.cnt] = adc;
-    adcState.accumulator += adc;
-
-    unsigned char a = adc >> 2;
-    if (a > adcState.thisHigh)
-      adcState.thisHigh = a;
-    if (a < adcState.thisLow)
-      adcState.thisLow = a;
-  }
-  else
-  {
-#if defined(GRILLPID_DYNAMIC_RANGE)
-    if (pin > NUM_ANALOG_INPUTS)
-    {
-      // Store only the last ADC value, giving the bandgap ~25ms to stabilize
-      adcState.bandgapAdc = ADC;
-      // adcState.pin will be set to (0x4e & 0x0f) due to startup's bandgap measure + .discard code
-      adcState.pin = 0;
-    }
-#endif // GRILLPID_DYNAMIC_RANGE
-
-    // If just read the interleaved pin, advance to the next pin
-    if (pin == ADC_INTERLEAVE_HIGHFREQ)
-      pin = adcState.pin_next;
-    else
-      pin = ADC_INTERLEAVE_HIGHFREQ;
-
-#if defined(GRILLPID_DYNAMIC_RANGE)
-    unsigned char newref =
-      adcState.useBandgapReference[pin] ? (INTERNAL << 6) : (DEFAULT << 6);
-    unsigned char curref = ADMUX & 0xc0;
-    // If switching references, allow time for AREF cap to charge
-    if (curref != newref)
-      adcState.discard = 48;  // 48 / 9615 samples/s = 5ms
-    else
-      adcState.discard = 3;
-
-    ADMUX = newref | pin;
-#else
-    ADMUX = (DEFAULT << 6) | pin;
-    adcState.discard = 3;
-#endif
-  }
-}
-
-unsigned int analogReadOver(unsigned char pin, unsigned char bits)
-{
-  unsigned long a;
-  ATOMIC_BLOCK(ATOMIC_FORCEON)
-  {
-    a = adcState.analogReads[pin];
-  }
-
-  // If requesting the interleave pin, scale down from reduced resolution
-  if (pin == ADC_INTERLEAVE_HIGHFREQ)
-    return a >> (12 - bits);
-
-  // Scale up to 256 samples then divide by 2^4 for 14 bit oversample
-  unsigned int retVal = a * 16 / adcState.top;
-  return retVal >> (14 - bits);
-}
-
-unsigned char analogReadRange(unsigned char pin)
-{
-  return adcState.analogRange[pin];
-}
-
-#if defined(GRILLPID_DYNAMIC_RANGE)
-bool analogIsBandgapReference(unsigned char pin)
-{
-  return adcState.useBandgapReference[pin];
-}
-
-void analogSetBandgapReference(unsigned char pin, bool enable)
-{
-  adcState.useBandgapReference[pin] = enable;
-}
-
-unsigned int analogGetBandgapScale(void)
-{
-  return adcState.bandgapAdc;
-}
-
-#endif /* GRILLPID_DYNAMIC_RANGE */
-
-static void adcDump(void)
-{
-  if (adcState.noise.pinRequested == 0xff)
-    return;
-
-  ++adcState.noise.dumpPeriod;
-  if (adcState.noise.dumpPeriod >= GRILLPID_NOISE_REPORT_INTERVAL)
-  {
-    ATOMIC_BLOCK(ATOMIC_FORCEON)
-    {
-      // If the data isn't for the requested pin, or currently sampling (pinData=0xff), try again
-      if (adcState.noise.pinData != adcState.noise.pinRequested)
-        return;
-      adcState.noise.pinRequested = 0xff;
-    }
-
-    adcState.noise.dumpPeriod = 0;
-    print_P(PSTR("HMND" CSV_DELIMITER));
-    // SIZE: Just using adcState.top saves 14 bytes
-    unsigned char top = adcState.noise.pinData == ADC_INTERLEAVE_HIGHFREQ ? 4 : adcState.top;
-    unsigned int last = 0;
-    for (unsigned char i=0; i<top; ++i)
-    {
-      /* Noisedump output is differential encoded.
-        curr == last -> .
-        curr < last -> -
-        curr > last -> +
-        If the difference is more than 1, then the sign is followed by the difference, +XXXX or -XXXX */
-      unsigned int curr = adcState.noise.data[i];
-      if (last < curr)
-      {
-        Serial_char('+');
-        unsigned int diff = curr - last;
-        if (diff > 1)
-          SerialX.print(diff, DEC);
-      }
-      else if (last > curr)
-      {
-        Serial_char('-');
-        unsigned int diff = last - curr;
-        if (diff > 1)
-          SerialX.print(diff, DEC);
-      }
-      else
-        Serial_char('.');
-      last = curr;
-    }
-    Serial_nl();
-
-    adcState.noise.pinRequested = adcState.noise.pinData;
-  }
+  (void)value;
 }
 
 static void calcExpMovingAverage(const float smooth, float *currAverage, float newValue)
@@ -462,31 +230,7 @@ void TempProbe::status(void) const
 
 void GrillPid::init(void)
 {
-#if defined(GRILLPID_SERVO_ENABLED)
-  pinModeFast(PIN_SERVO, OUTPUT);
-
-  // CTC mode with ICR1 as TOP, 8 prescale, INT on COMPB and TOP (ICR
-  // Period set to SERVO_REFRESH
-  // If GrillPid is constructed statically this can't be done in the constructor
-  // because the Arduino core init is called after the constructor and will set
-  // the values back to the default
-  ICR1 = uSecToTicks(SERVO_REFRESH);
-  TCCR1A = 0;
-  TCCR1B = bit(WGM13) | bit(WGM12) | bit(CS11);
-  TIMSK1 = bit(ICIE1) | bit(OCIE1B);
-#endif
-  // Initialize ADC for free running mode at 125kHz
-#if defined(GRILLPID_DYNAMIC_RANGE)
-  // Start by measuring the bandgap reference for dynamic range scaling
-  ADMUX = (DEFAULT << 6) | 0b1110;
-#else
-  ADMUX = (DEFAULT << 6) | 0;
-#endif // GRILLPID_DYNAMIC_RANGE
-  ADCSRB = bit(ACME);
-  ADCSRA = bit(ADEN) | bit(ADATE) | bit(ADIE) | bit(ADPS2) | bit(ADPS1) | bit (ADPS0) | bit(ADSC);
-
   updateControlProbe();
-  adcState.noise.pinRequested = 0xff;
 }
 
 void __attribute__ ((noinline)) GrillPid::updateControlProbe(void)
@@ -510,32 +254,6 @@ void GrillPid::setProbeType(unsigned char idx, unsigned char probeType)
 void GrillPid::setOutputFlags(unsigned char value)
 {
   _outputFlags = value;
-
-  unsigned char newTop;
-  // 50Hz = 192.31 samples
-  if (bit_is_set(value, PIDFLAG_LINECANCEL_50))
-     newTop = 192;
-  // 60Hz = 160.25 samples
-  else if (bit_is_set(value, PIDFLAG_LINECANCEL_60))
-    newTop = 160;
-  else
-    newTop = 255;
-  ATOMIC_BLOCK(ATOMIC_FORCEON)
-  {
-    adcState.top = newTop;
-    adcState.discard = 3;
-  }
-
-  // Timer2 Fast PWM
-  TCCR2A = bit(WGM21) | bit(WGM20);
-  if (bit_is_set(value, PIDFLAG_FAN_FEEDVOLT))
-    TCCR2B = bit(CS20); // 62kHz
-  else
-    TCCR2B = bit(CS22) | bit(CS20); // 488Hz
-  // 7khz
-  //TCCR2B = bit(CS21);
-  // 61Hz
-  //TCCR2B = bit(CS22) | bit(CS21) | bit(CS20);
 }
 
 void GrillPid::servoRangeChanged(void)
@@ -636,7 +354,7 @@ void GrillPid::adjustFeedbackVoltage(void)
   else
     _feedvoltLastOutput = _lastBlowerOutput;
 
-  analogWrite(PIN_BLOWER, _feedvoltLastOutput);
+  blowerWrite(_feedvoltLastOutput);
 }
 
 inline unsigned char FeedvoltToAdc(float v)
@@ -707,7 +425,7 @@ inline void GrillPid::commitFanOutput(void)
     // to get it moving (boost mode)
     if (needBoost)
     {
-      analogWrite(PIN_BLOWER, 255);
+      blowerWrite(255);
       // give the FFEEDBACK control a high starting point so when it reads
       // for the first time and sees full voltage it doesn't turn off
       _feedvoltLastOutput = 128;
@@ -773,11 +491,8 @@ inline void GrillPid::commitServoOutput(void)
   if (isBigMove || _servoHoldoff > SERVO_MAX_HOLDOFF)
 #endif
   {
-    ATOMIC_BLOCK(ATOMIC_FORCEON)
-    {
-      _servoStepTicks = 0;
-      _servoTarget = targetTicks;
-    }
+    _servoStepTicks = 0;
+    _servoTarget = targetTicks;
     _servoHoldoff = 0;
   }
 #endif
@@ -888,7 +603,7 @@ boolean GrillPid::doWork(void)
   unsigned int elapsed = millis() - _lastWorkMillis;
   if (_longPwmRemaining && elapsed > _longPwmRemaining)
   {
-    analogWrite(PIN_BLOWER, bit_is_set(_outputFlags, PIDFLAG_INVERT_FAN) ? _fanMaxSpeed : 0);
+    blowerWrite(bit_is_set(_outputFlags, PIDFLAG_INVERT_FAN) ? _fanMaxSpeed : 0);
     _longPwmRemaining = 0;
     _lastBlowerOutput = 0;
   }
@@ -955,7 +670,6 @@ boolean GrillPid::doWork(void)
 #endif
 
   commitPidOutput();
-  adcDump();
   return true;
 }
 
@@ -994,12 +708,4 @@ void GrillPid::setUnits(char units)
       setPidMode(PIDMODE_OFF);
       break;
   }
-}
-
-void GrillPid::setNoisePin(unsigned char pin)
-{
-  adcState.noise.pinRequested = pin;
-  adcState.noise.pinData = 0xff;
-  // force update next period
-  adcState.noise.dumpPeriod = GRILLPID_NOISE_REPORT_INTERVAL - 1;
 }

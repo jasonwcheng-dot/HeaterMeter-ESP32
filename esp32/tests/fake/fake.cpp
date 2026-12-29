@@ -1,0 +1,46 @@
+#include <Arduino.h>
+#include <Wire.h>
+#include <Preferences.h>
+unsigned long fakeMillis = 5; bool clockStopped;
+FakeSerial Serial; FakeEsp ESP; TwoWire Wire; FakeAds ads; FakeLcd screen;
+std::string prefsFile = "/dev/null"; int prefsWrites;
+int pinLevel[64]; uint32_t buzzerDuty;
+struct PinInit { PinInit() { for (int &p : pinLevel) p = HIGH; } } pinInit;
+void pinMode(int, int) {}
+int digitalRead(int p) { return pinLevel[p]; }
+bool ledcAttach(uint8_t, uint32_t, uint8_t) { return true; }
+bool ledcWrite(uint8_t, uint32_t d) { buzzerDuty = d; return true; }
+
+void FakeAds::write(const std::vector<uint8_t> &d) {
+  if (d.empty()) return;
+  reg = d[0];
+  if (d.size() == 3 && reg == 1) {
+    config = d[1] << 8 | d[2];
+    // must be: start, single-ended input, +/-4.096V, single shot
+    if (!(config & 0x8000) || !(config & 0x4000) || (config & 0x0e00) != 0x0200 || !(config & 0x0100)) { puts("BAD ADS1115 CONFIG"); exit(1); }
+    channel = (config >> 12) & 3; busy = true; doneAt = fakeMillis + 8;
+    if ((config & 0x00e0) != 0x0080) { puts("BAD ADS1115 RATE"); exit(1); }
+  }
+}
+std::vector<uint8_t> FakeAds::read() {
+  if (busy && fakeMillis >= doneAt) { busy = false; result = (int16_t)lround(volts[channel] / 4.096 * 32768); }
+  uint16_t v = reg == 0 ? (uint16_t)result : (uint16_t)((config & 0x7fff) | (busy ? 0 : 0x8000));
+  return {(uint8_t)(v >> 8), (uint8_t)v};
+}
+// The HD44780 takes the data pins when E falls
+void FakeLcd::pins(uint8_t p) {
+  light = p & 8;
+  if ((pinsWas & 4) && !(p & 4)) {
+    uint8_t n = pinsWas >> 4; bool rs = pinsWas & 1;
+    if (!four) { if (n == 2) four = true; }
+    else if (high) { bits = n << 4; high = false; }
+    else { high = true; byte(bits | n, rs); }
+  }
+  pinsWas = p;
+}
+void FakeLcd::byte(uint8_t v, bool rs) {
+  if (rs) { if (cg) glyph[addr++ & 63] = v; else ram[addr++ & 127] = v; }
+  else if (v & 0x80) { addr = v & 0x7f; cg = false; }
+  else if (v & 0x40) { addr = v & 0x3f; cg = true; }
+  else if (v == 1) { memset(ram, ' ', sizeof ram); addr = 0; cg = false; }
+}

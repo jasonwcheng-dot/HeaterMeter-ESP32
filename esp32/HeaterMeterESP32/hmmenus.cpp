@@ -1,7 +1,7 @@
 // HeaterMeter Copyright 2019 Bryan Mayland <bmayland@capnbry.net>
 #include "hmcore.h"
 #include "grillpid.h"
-#include "strings.h"
+#include "hmstrings.h"
 #include "floatprint.h"
 #include "bigchars.h"
 #include "tone_4khz.h"
@@ -131,22 +131,7 @@ static FloatPrint<8> fp;
 
 static button_t readButton(void)
 {
-  unsigned char button = analogReadOver(PIN_BUTTONS, 8);
-  if (button == 0)
-    return BUTTON_NONE;
-
-  //SerialX.print("HMLG,Btn="); SerialX.print(button, DEC); Serial_nl();
-
-  if (button > 20 && button < 60)
-    return BUTTON_LEFT;  
-  if (button > 60 && button < 100)
-    return BUTTON_DOWN;  
-  if (button > 120 && button < 160)
-    return BUTTON_UP;  
-  if (button > 160 && button < 200)
-    return BUTTON_RIGHT;  
-    
-  return BUTTON_NONE;
+  return buttonsRead();
 }
 
 static void lcdDefineChars(unsigned char bank)
@@ -476,7 +461,7 @@ static state_t menuHome(button_t button)
   // In manual fan mode Up is +5% Down is -5% and Left is -1%
   else if (pid.isManualOutputMode())
   {
-    char offset;
+    int8_t offset; // plain char is unsigned on the ESP32
     if (button == BUTTON_UP)
       offset = 5;
     else if (button == BUTTON_DOWN)
@@ -588,14 +573,19 @@ static state_t menuManualMode(button_t button)
 
 static state_t menuResetConfig(button_t button)
 {
+  static bool confirmed;
   if (button == BUTTON_ENTER)
   {
     lcdprint_P(PSTR("Reset config?"), true);
     editInt = 0;
+    confirmed = false;
   }
+  else if (button == BUTTON_RIGHT)
+    confirmed = true;
   else if (button == BUTTON_LEAVE)
   {
-    if (editInt != 0)
+    // Changed from v4.3: only Yes followed by Right resets. Left or a timeout cancels.
+    if (editInt != 0 && confirmed)
     {
       eepromLoadConfig(1);
       print_P(PSTR("HMRC,USER")); Serial_nl();
@@ -687,7 +677,7 @@ static void updateProbeDiag(void)
     //const unsigned char pin = probe->getPin();
     snprintf_P(editString, sizeof(editString), PSTR("P%1u AD%1c%05u %02uNz"),
       Menus.ProbeNum, 
-      analogIsBandgapReference(probe->getPin()) ? 'B' : 'C',
+      'C',
       analogReadOver(probe->getPin(), 10 + TEMP_OVERSAMPLE_BITS),
       analogReadRange(probe->getPin())
     );
@@ -695,7 +685,7 @@ static void updateProbeDiag(void)
 
     // Thermis 999.99oC - ProbeType Temp Units
     lcd.setCursor(0, 1);
-    const char *ptype = (char *)pgm_read_word(&LCD_PROBETYPES[probe->getProbeType()]);
+    const char *ptype = (char *)pgm_read_ptr(&LCD_PROBETYPES[probe->getProbeType()]);
     lcdprint_P(ptype, false);
     lcd.write(' ');
     if (probe->hasTemperature())
@@ -719,10 +709,9 @@ static void updateProbeDiag(void)
 
     lcd.setCursor(0, 1);
     // Btn000=0   BG342 - Buttons (8bit ADC and button_t), Bandgap
-    snprintf_P(editString, sizeof(editString), PSTR("Btn%03u=%1u   BG%03u"),
-      analogReadOver(PIN_BUTTONS, 8),
+    snprintf_P(editString, sizeof(editString), PSTR("Btn=%1u  3V3=%04u"),
       readButton(),
-      analogGetBandgapScale());
+      analogSupplyMillivolts());
     lcd.write(editString);
   }
 }

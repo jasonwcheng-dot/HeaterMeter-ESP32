@@ -2,7 +2,7 @@
 #ifndef __HMMENUS_H__
 #define __HMMENUS_H__
 
-#include <avr/pgmspace.h>
+#include <pgmspace.h>
 #include "menus.h"
 
 #define BUTTON_LEFT  (1<<0)

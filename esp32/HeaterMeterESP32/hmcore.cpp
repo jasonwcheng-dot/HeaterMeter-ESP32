@@ -1,9 +1,6 @@
 // HeaterMeter Copyright 2019 Bryan Mayland <bmayland@capnbry.net>
 #include "Arduino.h"
 #include "econfig.h"
-#include <avr/wdt.h>
-#include <avr/power.h>
-#include <digitalWriteFast.h>
 
 #include "hmcore.h"
 
@@ -14,17 +11,13 @@
 #include "ledmanager.h"
 #include "tone_4khz.h"
 
-static TempProbe probe0(PIN_PIT);
-static TempProbe probe1(PIN_FOOD1);
-static TempProbe probe2(PIN_FOOD2);
-static TempProbe probe3(PIN_AMB);
+static TempProbe probe0(ADC_PIT);
+static TempProbe probe1(ADC_FOOD1);
+static TempProbe probe2(ADC_FOOD2);
+static TempProbe probe3(ADC_FOOD3);
 GrillPid pid;
 
-#ifdef SHIFTREGLCD_NATIVE
-ShiftRegLCD lcd(PIN_LCD_BACKLGHT, PIN_SERVO, PIN_LCD_CLK, TWO_WIRE, 2);
-#else
-ShiftRegLCD lcd(PIN_LCD_BACKLGHT, PIN_LCD_CLK, 2);
-#endif /* SHIFTREGLCD_NATIVE */
+I2cLcd lcd;
 
 #ifdef HEATERMETER_SERIAL
 static char g_SerialBuff[64]; 
@@ -45,16 +38,14 @@ static LedManager ledmanager(&ledExecutor);
 #define EEPROM_MAGIC 0xf00e
 
 static const struct __eeprom_data {
-  unsigned int magic;
-  int setPoint;
+  uint16_t magic; // fixed sizes and packed: int is 32 bits on the ESP32
+  int16_t setPoint;
   unsigned char lidOpenOffset;
-  unsigned int lidOpenDuration;
+  uint16_t lidOpenDuration;
   float pidConstants[4]; // constants are stored Kb, Kp, Ki, Kd
   unsigned char pidMode;
   unsigned char lcdBacklight; // in PWM (max 100)
-#ifdef HEATERMETER_RFM12
-  unsigned char rfMap[TEMP_COUNT];
-#endif
+  unsigned char rfMap[TEMP_COUNT]; // unused, keeps the v4.3 layout
   char pidUnits;
   unsigned char fanMinSpeed;  // in percent
   unsigned char fanMaxSpeed;  // in percent
@@ -66,7 +57,7 @@ static const struct __eeprom_data {
   unsigned char servoMaxPos;  // in 10us
   unsigned char fanActiveFloor; // in percent
   unsigned char servoActiveCeil; // in percent
-} DEFAULT_CONFIG[] PROGMEM = {
+} __attribute__((packed)) DEFAULT_CONFIG[] PROGMEM = {
  {
   EEPROM_MAGIC,  // magic
   225,  // setpoint
@@ -75,9 +66,7 @@ static const struct __eeprom_data {
   { 0.0f, 4.0f, 0.02f, 5.0f },  // PID constants
   PIDMODE_STARTUP,  // PID mode
   50,   // lcd backlight (%)
-#ifdef HEATERMETER_RFM12
-  { RFSOURCEID_ANY, RFSOURCEID_ANY, RFSOURCEID_ANY, RFSOURCEID_ANY },  // rfMap
-#endif
+  { 0xff, 0xff, 0xff, 0xff },  // rfMap
   'F',  // Units
   0,    // min fan speed
   100,  // max fan speed
@@ -94,6 +83,10 @@ static const struct __eeprom_data {
 
 // EEPROM address of the start of the probe structs, the 2 bytes before are magic
 #define EEPROM_PROBE_START  64
+
+static_assert(sizeof(__eeprom_data) == 43 && sizeof(__eeprom_probe) == 37,
+  "Stored settings must keep the v4.3 layout");
+static_assert(sizeof(__eeprom_data) <= EEPROM_PROBE_START - 2, "Settings overlap the probe settings");
 
 static const struct  __eeprom_probe DEFAULT_PROBE_CONFIG PROGMEM = {
   "Probe  ", // Name if you change this change the hardcoded number-appender in eepromLoadProbeConfig()
@@ -373,7 +366,7 @@ static void printSciFloat(float f)
 {
   // This function could use a rework, it is pretty expensive
   // in terms of space and speed. 
-  char exponent = 0;
+  int8_t exponent = 0; // plain char is unsigned on the ESP32
   bool neg = f < 0.0f;
   if (neg)
     f *= -1.0f;
@@ -446,12 +439,8 @@ static void storeProbeCoeff(unsigned char probeIndex, char *vals)
 
 static void reboot(void)
 {
-  // Use the watchdog in case SOFTRESET isn't hooked up (e.g. HM4.0)
-  // If hoping to program via Optiboot, this won't work if the WDT trigers the reboot
-  cli();
-  WDTCSR = bit(WDCE) | bit(WDE);
-  WDTCSR = bit(WDE) | WDTO_30MS;
-  while (1) { };
+  econfig_flush();
+  ESP.restart();
 }
 
 static void reportProbeNames(void)
@@ -672,6 +661,8 @@ void storeLidParam(unsigned char idx, int val)
 static void storeAlarmLimits(unsigned char idx, int val)
 {
   unsigned char probeIndex = ALARM_ID_TO_PROBE(idx);
+  if (probeIndex >= TEMP_COUNT) // also covers ALARM_ID_NONE
+    return;
   ProbeAlarm &a = pid.Probes[probeIndex]->Alarms;
   unsigned char alarmIndex = ALARM_ID_TO_IDX(idx);
   a.setThreshold(alarmIndex, val);
@@ -679,8 +670,9 @@ static void storeAlarmLimits(unsigned char idx, int val)
   unsigned char ofs = getProbeConfigOffset(probeIndex, offsetof(__eeprom_probe, alarmLow));
   if (ofs != 0 && val != 0)
   {
-    ofs += alarmIndex * sizeof(val);
-    econfig_write_block(&val, (void *)(uintptr_t)ofs, sizeof(val));
+    int16_t stored = val;
+    ofs += alarmIndex * sizeof(stored);
+    econfig_write_block(&stored, (void *)(uintptr_t)ofs, sizeof(stored));
   }
 }
 
@@ -727,9 +719,6 @@ static void setTempParam(unsigned char idx, int val)
   {
     case 0:
       pid.setAutoreportInternals(val);
-      break;
-    case 1:
-      pid.setNoisePin(val);
       break;
   }
 }
@@ -862,7 +851,7 @@ static void outputAdcStatus(void)
 {
 #if defined(HEATERMETER_SERIAL)
   print_P(PSTR("HMAR"));
-  for (unsigned char i=0; i<NUM_ANALOG_INPUTS; ++i)
+  for (unsigned char i=0; i<ADC_CHANNEL_COUNT; ++i)
   {
     Serial_csv();
     SerialX.print(analogReadRange(i), DEC);
@@ -1032,6 +1021,8 @@ static void serial_doWork(void)
     {
       if (len != 0 && g_SerialBuff[0] == '/')
         handleCommandUrl(&g_SerialBuff[1]);
+      else if (len == 1)
+        buttonsInject(g_SerialBuff[0]); // l, r, u, d, or L to hold Left
       len = 0;
     }
     else {
@@ -1089,20 +1080,16 @@ static void newTempsAvail(void)
 
 static void ledExecutor(unsigned char led, unsigned char on)
 {
-  switch (led)
-  {
-    case 0:
-      digitalWrite(PIN_WIRELESS_LED, on);
-      break;
-    default:
-      lcd.digitalWrite(led - 1, on);
-      break;
-  }
+  // The breadboard version has no status LEDs
+  (void)led;
+  (void)on;
 }
 
 void hmcoreSetup(void)
 {
-  pinModeFast(PIN_WIRELESS_LED, OUTPUT);
+  halSetup();
+  econfig_setup();
+  lcd.begin();
   blinkLed();
   
 #ifdef HEATERMETER_SERIAL
@@ -1111,19 +1098,15 @@ void hmcoreSetup(void)
   Serial.write('\n');
   reportVersion();
 #endif  /* HEATERMETER_SERIAL */
-  // Disable Analog Comparator
-  ACSR = bit(ACD);
-  // Disable Digital Input on ADC pins
-  DIDR0 = bit(ADC5D) | bit(ADC4D) | bit(ADC3D) | bit(ADC2D) | bit(ADC1D) | bit(ADC0D);
-  // And other unused units
-  power_twi_disable();
-
   tone4khz_init();
 
   pid.Probes[TEMP_PIT] = &probe0;
   pid.Probes[TEMP_FOOD1] = &probe1;
   pid.Probes[TEMP_FOOD2] = &probe2;
   pid.Probes[TEMP_FOOD3] = &probe3;
+  // setUnits() uses the control probe before pid.init() picks it. The AVR ignores
+  // that null pointer, but the ESP32 would crash.
+  pid.Probes[TEMP_CTRL] = &probe0;
 
   eepromLoadConfig(0);
   pid.init();
@@ -1140,6 +1123,8 @@ void hmcoreLoop(void)
 #ifdef HEATERMETER_SERIAL 
   serial_doWork();
 #endif /* HEATERMETER_SERIAL */
+  adcDoWork();
+  buttonsDoWork();
 
 #ifdef HEATERMETER_RFM12
   if (rfmanager.doWork())
@@ -1150,5 +1135,8 @@ void hmcoreLoop(void)
     newTempsAvail();
   Menus.doWork();
   tone_doWork();
+  tone4khz_doWork();
   ledmanager.doWork();
+  lcd.doWork();
+  econfig_doWork();
 }

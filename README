@@ -1,3 +1,5 @@
+This is a fork of Bryan Mayland's HeaterMeter that is moving the v4.3 controller to a single ESP32-S3. The ESP32 version is experimental, can't run a grill yet, and lives in the esp32 folder: see esp32/README.md. Everything outside that folder is the original project: https://github.com/CapnBry/HeaterMeter
+
 This is the source code respository for the HeaterMeter and LinkMeter BBQ grill controllers. Documentation can be found in the wiki:
 https://github.com/CapnBry/HeaterMeter/wiki
 
