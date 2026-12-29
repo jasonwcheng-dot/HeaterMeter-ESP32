@@ -97,7 +97,7 @@ The default probe type is the ThermoWorks Pro-Series, as on the v4.3.
 
 ## Tests
 
-`tests/run.sh` runs on a PC with bash and g++, no ESP32 needed.
+`tests/run.sh` runs on a PC with bash, g++ and the `timeout` command (missing on a stock Mac), no ESP32 needed.
 
 - It puts the original v4.3 source and this port through the same simulated session of cooks, button presses, alarms, commands and probe readings, then checks that the screen text, serial reports and servo positions are identical. Both are built for a PC, so this doesn't reproduce the v4.3 chip itself. The version line, buzzer and diagnostics page aren't compared.
 - It checks the probe, screen, button and settings code against a simulated ADS1115 and screen.

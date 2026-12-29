@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests the ESP32 firmware on a PC. Needs bash and g++.
+# Tests the ESP32 firmware on a PC. Needs bash, g++ and timeout (GNU coreutils).
 set -e
 cd "$(dirname "$0")"
 SKETCH=../HeaterMeterESP32
@@ -29,9 +29,9 @@ P3=$!
 wait $P1; wait $P2; wait $P3
 
 echo "== Same behavior as the v4.3 firmware"
-"$OUT/compare_original" > "$OUT/original.txt" &
+timeout 120 "$OUT/compare_original" > "$OUT/original.txt" &
 P1=$!
-"$OUT/compare_port" > "$OUT/port.txt" &
+timeout 120 "$OUT/compare_port" > "$OUT/port.txt" &
 P2=$!
 wait $P1; wait $P2
 [ -z "$KEEP" ] || cp "$OUT"/*.txt "$KEEP/"
@@ -40,6 +40,7 @@ diff "$OUT/original.txt" "$OUT/port.txt" | head -20
 cmp -s "$OUT/original.txt" "$OUT/port.txt" && echo "identical: $(wc -l < "$OUT/port.txt") lines of screen and serial output" || { echo "DIFFERENT"; exit 1; }
 
 echo "== ESP32 hardware layer"
-"$OUT/hardware" "$OUT/flash" first
-"$OUT/hardware" "$OUT/flash" restart
-"$OUT/hardware" "$OUT/flash2" nohardware
+timeout 60 "$OUT/hardware" "$OUT/flash" first
+timeout 60 "$OUT/hardware" "$OUT/flash" restart
+timeout 60 "$OUT/hardware" "$OUT/flash" badflash
+timeout 60 "$OUT/hardware" "$OUT/flash2" nohardware

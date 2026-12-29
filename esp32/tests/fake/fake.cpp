@@ -46,5 +46,6 @@ void FakeLcd::byte(uint8_t v, bool rs) {
   if (rs) { if (cg) glyph[addr++ & 63] = v; else ram[addr++ & 127] = v; }
   else if (v & 0x80) { addr = v & 0x7f; cg = false; }
   else if (v & 0x40) { addr = v & 0x3f; cg = true; }
+  else if (v == 2) { addr = 0; cg = false; }
   else if (v == 1) { memset(ram, ' ', sizeof ram); addr = 0; cg = false; }
 }

@@ -29,6 +29,11 @@ int main(int argc, char **argv) {
   prefsFile = argv[1]; const std::string stage = argv[2];
   for (int i = 0; i < 3; ++i) plug(i, -999);
   if (stage == "nohardware") { ads.present = screen.present = false; }
+  if (stage == "badflash") { // offsets are those of the v4.3 settings layout
+    econfig_setup(); const float nan = NAN, inf = INFINITY, minus = -10000;
+    econfig_write_word((void *)2, 0x8000); econfig_write_block(&nan, (void *)11, 4);
+    econfig_write_byte((void *)(64 + 13), 7); econfig_write_block(&inf, (void *)(64 + 21), 4); econfig_write_block(&minus, (void *)(64 + 37 + 21 + 12), 4); econfig_flush();
+  }
   hmcoreSetup(); run(3000);
   TempProbe &pit = *pid.Probes[TEMP_PIT];
 
@@ -85,8 +90,13 @@ int main(int argc, char **argv) {
     // Commands with impossible values
     for (const char *c : {"/set?sp=65536F", "/set?sp=40000F"}) { Serial.in = std::string(c) + "\n"; run(100); CHECK(pid.getSetPoint() == 1000); }
     float a0 = pit.Steinhart[0];
-    for (const char *c : {"/set?pc0,1e99", "/set?pc0,nan", "/set?pidpnan", "/set?pidi1e99", "/set?pc1,,,,,7", "/set?pc0,,,,,3", "/set?sp=", "/set?pc", "/set?pn", "/set?pid", "/set?", "/"}) { Serial.in = std::string(c) + "\n"; run(1100); }
+    for (const char *c : {"/set?pc0=1e99", "/set?pc0=nan", "/set?pidp=nan", "/set?pidi=1e99", "/set?pc0,,,,-10000", "/set?sp=-2147483648F", "/set?pc1,,,,,7", "/set?pc0,,,,,3", "/set?sp=", "/set?pc", "/set?pn", "/set?pid", "/set?", "/"}) { Serial.in = std::string(c) + "\n"; run(1100); }
     CHECK(pit.Steinhart[0] == a0); CHECK(isfinite(pid.Pid[PIDP]) && isfinite(pid.Pid[PIDI])); CHECK(pit.getProbeType() == PROBETYPE_INTERNAL); CHECK(pid.Probes[1]->getProbeType() == PROBETYPE_INTERNAL);
+    CHECK(pit.Steinhart[3] == 10000); CHECK(isfinite(pit.Temperature) && isfinite(pit.TemperatureAvg));
+    Serial.in = "/set?ld=256,99999\n"; run(100); CHECK(pid.LidOpenOffset == 100); CHECK(pid.getLidOpenDuration() == 65535); Serial.in = "/set?ld=6,240\n"; run(100);
+    Serial.in = "/set?po=70000,-70000\n"; run(100); CHECK(pit.Offset == 200); CHECK(pid.Probes[1]->Offset == -200); Serial.in = "/set?po=0,0\n"; run(100);
+    Serial.in = "/set?al=-70000,70000\n"; run(100); CHECK(pit.Alarms.getHigh() == 32767); CHECK(pit.Alarms.getLow() == -32767); Serial.in = "/set?al=-40,-200\n"; run(100);
+    Serial.in = "/set?fn=-1,300,90,210,16,300,0,300\n"; run(100); CHECK(pid.getFanMinSpeed() == 0); CHECK(pid.getFanMaxSpeed() == 100); CHECK(pid.getServoActiveCeil() == 100); Serial.in = "/set?fn=0,100,100,200,16,100,0,100\n"; run(100);
     // The hidden diagnostics page
     Serial.in = "/set?sp=225F\n"; run(1000); Serial.in = "r\n"; run(600); Serial.in = "r\n"; run(600); CHECK(shows("Manual fan mode")); Serial.in = "L\n"; run(2500); CHECK(shows("Thermis"));
     for (int i = 0; i < 6; ++i) { press(PIN_BTN_RIGHT); if (i == 3) CHECK(shows("3V3=3300")); } press(PIN_BTN_LEFT, 1800); CHECK(shows("Pit:"));
@@ -99,6 +109,9 @@ int main(int argc, char **argv) {
     CHECK(pit.Alarms.getHigh() == 310); CHECK(pit.Alarms.getLow() == -40); CHECK(pid.getLidOpenDuration() == 104);
     plug(1, 140); run(4000); for (int i = 0; i < 3 && !shows("Brisket"); ++i) run(5000); CHECK(shows("Brisket"));
     Serial.in = "/set?al=1,1,1,1,1,1,1,1,99,99,99,99\n"; run(100); CHECK(pid.Probes[3]->Alarms.getLow() == 1); // extra values are ignored
+  } else if (stage == "badflash") { // impossible values already saved
+    CHECK(pid.getSetPoint() == 225); CHECK(pid.Pid[PIDP] == 4.0f); CHECK(pit.Steinhart[0] > 7e-4 && pit.Steinhart[0] < 8e-4); CHECK(pid.Probes[1]->Steinhart[3] == 10000); CHECK(pit.getProbeType() == PROBETYPE_INTERNAL);
+    Serial.in = "/config\n"; run(1000); plug(0, 200); run(3000); CHECK(fabs(pit.Temperature - pit.Offset - 200) < 1); // the offset saved earlier is valid and stays
   } else if (stage == "nohardware") {
     CHECK(!pit.hasTemperature()); CHECK(pid.getPidOutput() == 0); CHECK(Serial.out.find("# |- No Pit Probe -|") != std::string::npos);
     Serial.in = "r\n"; run(600); CHECK(Serial.out.find("Set temperature:") != std::string::npos);

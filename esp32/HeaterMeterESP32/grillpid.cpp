@@ -205,7 +205,7 @@ void TempProbe::setTemperatureC(float T)
   T += offsetC;
 
   // Sanity - anything less than -100C (-148F) or greater than 500C (932F) is rejected
-  if (T <= -100.0f)
+  if (!(T > -100.0f)) // also catches a result that is not a number
     _tempStatus = TSTATUS_LOW;
   else if (T >= 500.0f)
     _tempStatus = TSTATUS_HIGH;
@@ -328,8 +328,14 @@ inline void GrillPid::calcPidOutput(void)
   // BBBBB = fan speed percent (always 0)
   //_pidCurrent[PIDB] = Pid[PIDB];
 
-  int control = _pidCurrent[PIDP] + _pidCurrent[PIDI] + _pidCurrent[PIDD];
-  _pidOutput = constrain(control, 0, 100);
+  float control = _pidCurrent[PIDP] + _pidCurrent[PIDI] + _pidCurrent[PIDD];
+  if (!isfinite(control))
+  {
+    // Bad settings must never turn into full output
+    _pidCurrent[PIDI] = 0;
+    control = 0;
+  }
+  _pidOutput = constrain(control, 0.0f, 100.0f);
 }
 
 void GrillPid::adjustFeedbackVoltage(void)

@@ -154,7 +154,7 @@ void storePidMode()
 
 void storeSetPoint(int sp)
 {
-  sp = min(sp, SETPOINT_MAX);
+  sp = constrain(sp, -100, SETPOINT_MAX);
   // If the setpoint is >0 that's an actual setpoint.  
   // 0 or less is a manual fan speed
   if (sp > 0)
@@ -375,6 +375,11 @@ static void printSciFloat(float f)
 {
   // This function could use a rework, it is pretty expensive
   // in terms of space and speed. 
+  if (!isfinite(f))
+  {
+    print_P(PSTR("nan"));
+    return;
+  }
   int8_t exponent = 0; // plain char is unsigned on the ESP32
   bool neg = f < 0.0f;
   if (neg)
@@ -435,7 +440,8 @@ static void storeProbeCoeff(unsigned char probeIndex, char *vals)
     {
       float *fDest = &pid.Probes[probeIndex]->Steinhart[idx];
       const float value = atof(vals);
-      if (isfinite(value))
+      // The last value is the resistor, which has to be positive
+      if (isfinite(value) && (idx != STEINHART_COUNT - 1 || value > 0.0f))
       {
         *fDest = value;
         econfig_write_block(fDest, (void *)(uintptr_t)ofs, sizeof(float));
@@ -538,6 +544,7 @@ void reportLcdParameters(void)
 
 void storeLcdParam(unsigned char idx, int val)
 {
+  val = constrain(val, 0, 255);
   switch (idx)
   {
     case 0:
@@ -647,7 +654,7 @@ static void csvParseI(char *vals, csv_int_callback_t c)
 
 void storeLidParam(unsigned char idx, int val)
 {
-  val = constrain(val, 0, 65535);
+  val = constrain(val, 0, idx == LIDPARAM_OFFSET ? 100 : 65535);
 
   switch (idx)
   {
@@ -697,6 +704,7 @@ void silenceRingingAlarm(void)
 
 static void storeFanParams(unsigned char idx, int val)
 {
+  val = constrain(val, 0, 255);
   switch (idx)
   {
     case 0:
@@ -945,6 +953,9 @@ static void eepromLoadBaseConfig(unsigned char forceDefault)
   pid.LidOpenOffset = config.base.lidOpenOffset;
   pid.setLidOpenDuration(config.base.lidOpenDuration);
   memcpy(pid.Pid, config.base.pidConstants, sizeof(config.base.pidConstants));
+  for (unsigned char i=0; i<4; ++i)
+    if (!isfinite(pid.Pid[i]))
+      pid.Pid[i] = DEFAULT_CONFIG[0].pidConstants[i];
   pid.setPidMode(config.base.pidMode);
   lcd.setBacklight(config.base.lcdBacklight, true);
 #ifdef HEATERMETER_RFM12
@@ -999,6 +1010,14 @@ static void eepromLoadProbeConfig(unsigned char forceDefault)
 
     if (config.probe.probeType != PROBETYPE_DISABLED)
       config.probe.probeType = PROBETYPE_INTERNAL; // the only type supported so far
+    bool usable = true;
+    for (unsigned char j=0; j<STEINHART_COUNT; ++j)
+    {
+      const float coeff = config.probe.steinhart[j];
+      usable = usable && isfinite(coeff) && (j != STEINHART_COUNT - 1 || coeff > 0.0f);
+    }
+    if (!usable)
+      memcpy(config.probe.steinhart, DEFAULT_PROBE_CONFIG.steinhart, sizeof(config.probe.steinhart));
     pid.Probes[i]->loadConfig(&config.probe);
     // MIGRATION: Offset used to be signed char, now signed int. If old value is non-zero, 
     // move it to new location and clear old value (30 bytes of code space for this migration)

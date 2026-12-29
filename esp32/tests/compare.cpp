@@ -104,8 +104,8 @@ int main() {
   adc10[4] = 1023; adc10[3] = 1023; settle(); run(8000);
   adc10[2] = probeAt(150); settle(); run(8000);
   // Commands the Raspberry Pi can send
-  const char *cmds[] = {"/config", "/set?sp=275F", "/set?ld=10,60", "/set?po=3,-4,5,-6", "/set?pidp3.5", "/set?pidi0.01", "/set?pidd4", "/set?pn0=Grate", "/set?pn1=Brisket",
-    "/set?pc0,1.14061e-3,2.32134e-4,9.63666e-8,1.0e+4,1", "/set?pc0,7.3431401e-4,2.1574370e-4,9.5156860e-8,1.0e+4,1", "/set?fn=10,80,60,190,16,90,20,50", "/set?tt=Hello,World", "/set?tp=1", "/set?lb=70,255,1,2,3,4", "/set?al=100,900,0,0", "/config"};
+  const char *cmds[] = {"/config", "/set?sp=275F", "/set?ld=10,60", "/set?po=3,-4,5,-6", "/set?pidp=3.5", "/set?pidi=0.01", "/set?pidd=4", "/set?pn0=Grate", "/set?pn1=Brisket",
+    "/set?pc0=1.14061e-3,2.32134e-4,9.63666e-8,1.0e+4,1", "/set?pc0=7.3431401e-4,2.1574370e-4,9.5156860e-8,1.0e+4,1", "/set?fn=10,80,60,190,16,90,20,50", "/set?tt=Hello,World", "/set?tp=1", "/set?lb=70,255,1,2,3,4", "/set?al=100,900,0,0", "/config"};
   for (const char *c : cmds) { send(c); run(1500); }
   adc10[3] = probeAt(120); settle(); cook(900);
   send("/set?fn=10,80,60,190,19,90,20,50"); cook(60);     // reversed fan and servo

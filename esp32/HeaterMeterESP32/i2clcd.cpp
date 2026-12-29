@@ -30,7 +30,8 @@ void I2cLcd::sendNibble(uint8_t nibble)
   Wire.beginTransmission(_addr);
   Wire.write((uint8_t)(pins | LCD_E));
   Wire.write(pins);
-  Wire.endTransmission();
+  if (Wire.endTransmission() != 0)
+    _addr = 0; // doWork() starts again
 }
 
 void I2cLcd::send(uint8_t value, uint8_t rs)
@@ -68,8 +69,11 @@ void I2cLcd::start(void)
   sendNibble(0x3); delay(1);
   sendNibble(0x3); delay(1);
   sendNibble(0x2); delay(1); // 4-bit mode
+  if (_addr == 0)
+    return;
   send(0x28, 0);             // two lines
   send(0x06, 0);             // write left to right
+  send(0x02, 0); delay(2);   // undo any sideways shift
   send(0x0c, 0);             // display on, no cursor
   for (uint8_t row = 0; row < ROWS; ++row)
     for (uint8_t col = 0; col < COLS; ++col)
