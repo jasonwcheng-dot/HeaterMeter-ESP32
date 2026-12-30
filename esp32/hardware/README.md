@@ -5,6 +5,7 @@
 - [Schematic (PDF)](schematic.pdf)
 - [KiCad 9 project](kicad/heatermeter-daughter.kicad_sch)
 - [Parts list](kicad/bom.csv)
+- [Schematic checks and simulations](checks/README.md)
 
 The ESP32-S3-DevKitC-1 plugs into this board. The board holds the probe jacks, thermocouple amplifier, RJ45 jack, USB-C power and blower supply.
 
@@ -24,15 +25,15 @@ The ESP32-S3-DevKitC-1 plugs into this board. The board holds the probe jacks, t
 | --- | --- | --- |
 | 15V request | TI TPS25730A | Asks for 15V at 2A using resistors, no programming needed |
 | USB data protection | TI TPD2S703-Q1 | Disconnects the data lines if they touch 15V |
-| 5V supply | TI LMR33630-Q1 | Runs before the 15V switch, so the screen and probes work on any USB-C source |
+| 5V supply | TI LM61430-Q1 | Runs before the 15V switch, so the screen and probes work on any USB-C source. A slow-start transistor (Q1) keeps the plug-in load inside the USB limit |
 | 5V electronic fuse | TI TPS25940A-Q1 | Cuts off at about 5.9V, limits to 1A, and blocks power coming back from the ESP32 board |
-| Blower supply | TI LMR33630-Q1 | 4.5 to 12V, 1.5A continuous. Off below about 13V input |
-| Blower electronic fuse | TI TPS25940L-Q1 | Cuts off at about 13V, limits to 1.8A, reports current |
-| Servo electronic fuse | TI TPS25940L-Q1 | Limits to 1A. Survives 12V from the blower wire |
+| Blower supply | TI LM61430-Q1 | 4.3 to 11.7V, 1.5A peak. Starts above about 13.3V input, stops below about 9.6V |
+| Blower electronic fuse | TI TPS25940L-Q1 | Cuts off at about 12.8V, limits to 1.8A, reports current |
+| Servo electronic fuse | TI TPS25940L-Q1 | Limits to 1A, reports current. Survives 12V from the blower wire |
 | Watchdog | TI TPS3431-Q1, SN74LVC1G175B-Q1, 2 x SN74LVC1G08-Q1 | Turns the blower and servo off if the firmware stops |
 | Thermocouple | Analog Devices AD8495CRMZ | Same amplifier family as the v4.3 |
 | Analog inputs | 2 x TI ADS1115-Q1 | Eight inputs, listed below |
-| Panel power | TI TPS2553-Q1 | Limits the screen and buzzer to about 0.27A |
+| Panel power | TI TPS2553-Q1 | Limits the screen and buzzer to about 0.35A |
 | ESD protection | TI ESD2CAN24-Q1, TVS2200, SMBJ13A | At every external connector |
 
 "-Q1" parts are automotive grade (AEC-Q100 or AEC-Q101). The 15V request chip, TVS2200, thermocouple amplifier and ESP32 board are not.
@@ -70,7 +71,7 @@ The ESP32-S3-DevKitC-1 plugs into this board. The board holds the probe jacks, t
 | 0x49 | A0 | Food 3 |
 | 0x49 | A1 | Thermocouple amplifier |
 | 0x49 | A2 | RJ45 pin 5 voltage, divided |
-| 0x49 | A3 | Blower current, from the eFuse |
+| 0x49 | A3 | Blower plus servo current, from both eFuses. This is the current in RJ45 pin 4 on old dampers |
 
 The first converter matches the breadboard wiring, so the firmware there carries over.
 
@@ -98,16 +99,16 @@ Left alone: 0, 3, 45 and 46 (startup settings), 35 to 37 (used by the memory), 3
 
 ## Blower supply (calculated)
 
-The converter holds its feedback pin at 1.0V. Three 0.1% resistors set the output: 10k from output to feedback, 1.15k from feedback to ground, and 4.42k in total from feedback to the PWM pin, including the filter resistor.
+The converter holds its feedback pin at 1.0V. Three 0.1% resistors set the output: 10k from output to feedback, 1.18k from feedback to ground, and 4.42k in total from feedback to the PWM pin, including the filter resistor.
 
 | PWM signal | Blower voltage |
 | --- | --- |
-| 0V | 12.0V |
-| 3.3V | 4.5V |
+| 0V | 11.7V |
+| 3.3V | 4.3V |
 
-With part tolerances, the highest voltage firmware can ask for is about 12.2V. The eFuse trips between about 12.7V and 13.3V, so it stays under the 13.5V limit without tripping in normal use. The firmware measures the real voltage and corrects it.
+With part tolerances, the highest voltage firmware can ask for is about 12.0V. The eFuse trips between about 12.4V and 13.0V. If the converter fails, pin 5 peaks at about 13.3V before the eFuse opens, under the 13.5V limit (simulated). The firmware measures the real voltage and corrects it.
 
-After a trip, the eFuse may not reconnect until the voltage falls to about 11.8V, so the firmware must lower it before retrying.
+After a trip, the eFuse may not reconnect until the voltage falls to about 11.5V, so the firmware must lower it before retrying.
 
 ## Keeping the blower off
 
@@ -139,16 +140,18 @@ The aim is that the unit survives occasional rain without a sealed case. It isn'
 The breadboard firmware doesn't do these yet. **Don't connect a blower until it does.**
 
 1. Send heartbeats from the control loop itself, at least every 0.15 seconds. Never use a timer or a PWM output for them. After a late heartbeat, turn both enables off before sending the next one, or the blower restarts at its old voltage.
-2. Start and restart the blower at its lowest voltage. After an overvoltage trip the fuse may not reconnect until the voltage falls to about 11.8V.
-3. After a blower fault, turn the enable off, retry a few times, then stay off until the user restarts it. The fault signal is also low whenever the blower is disabled.
+2. Start and restart the blower at its lowest voltage. After an overvoltage trip the fuse may not reconnect until the voltage falls to about 11.5V.
+3. After a blower fault, turn the enable off, set the lowest voltage, wait 2 seconds for the supply to fall, retry a few times, then stay off until the user restarts it. The fault signal is also low whenever the blower is disabled.
 4. Stop the blower if the pit doesn't respond to full air, and warn that wet readings can't be trusted.
-5. Keep the servo off unless 15V is present, since a small USB source can't power it.
+5. Turn the blower off if the 15V rail reads below 13V. Keep the servo off unless 15V is present, since a small USB source can't power it.
 6. Don't move the servo while the blower runs at full power, and hold blower current to what a 15V 2A charger can supply.
 7. If pin 5 shows voltage while the blower is off, turn the servo off too. That means the cable is shorted.
 8. Read the second ADS1115 and move the screen to its own I2C bus.
 9. Correct for the ADS1115's input resistance. Without that, a probe at 32°F reads about 2°F off (calculated).
 10. Offer a one-point calibration for the thermocouple. The chosen parts alone can't guarantee ±2°F at 400°F.
 11. Run the blower voltage PWM at 20kHz or more.
+12. Read the cable current. Turn the servo off within 1 second if it passes 1.4A, or if the readings stop.
+13. Hold the blower to 1.2A on average, and allow 1.5A only for short bursts. 1.5A is the RJ45's full rating near room temperature, so it is too much for long runs in a hot case.
 
 ## Layout rules
 
@@ -159,15 +162,15 @@ The breadboard firmware doesn't do these yet. **Don't connect a blower until it 
 5. Bring blower ground and servo ground back to the power input separately.
 6. Print each connector's function on the board.
 7. Keep the ESP32 board's BOOT and RESET buttons reachable.
+8. Use a 4-layer board. Give U3, U5, U6 and U11 wide copper with vias under their power pads. The schematic marks each spot with "LAYOUT, HEAT".
+9. Leave air space over the ESP32 board's 3.3V regulator.
 
 ## Still open
 
 - **ESP32 board heat.** Espressif has ended the 8MB board without PSRAM, which was rated to 85°C. The N16R8 that replaces it is rated to 65°C, or 85°C with an error-correction setting for its PSRAM. This firmware doesn't use PSRAM, so ask Espressif whether the 65°C limit still applies with PSRAM turned off. Measure the temperature inside the case.
-- **Input capacitors.** USB limits the capacitance on the input to 10µF. The 5V converter therefore gets 7µF, below TI's 10µF minimum. Check the ripple on the prototype.
-- **Fast blower cutoff.** Check that a failed converter can't push pin 5 above 13.5V in the few microseconds before the fuse opens.
-- **Shorted cable ground.** Old dampers return blower and servo current through pin 4 alone. That can briefly reach about 3A, against the jack's 1.5A rating.
+- **RJ45 current.** Old dampers return blower and servo current through pin 4 alone. That can reach about 3A, against the jack's 1.5A rating, until the firmware turns the servo off.
 - **Shielded cable.** If the damper end also joins the shield to ground, the shield carries blower current. Use unshielded cable, or join the shield at one end only.
-- **Footprints still to draw:** TPS25940, the four probe jacks, the thermocouple socket and the ESP32 sockets. Take the socket spacing from Espressif's drawing and the thermocouple polarity from Omega's.
+- **Footprints still to draw:** TPS25940, LM61430, the four probe jacks, the thermocouple socket and the ESP32 sockets. Take the socket spacing from Espressif's drawing and the thermocouple polarity from Omega's. Check Q1's pin order against the Diodes drawing.
 - **Bench tests:** converter stability and temperature, plugging and unplugging chargers, each RJ45 short, ESD, grounded probes on several chargers, and the garden hose test.
 
 ## Changing the schematic
