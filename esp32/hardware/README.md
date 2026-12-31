@@ -7,6 +7,7 @@
 - [Parts list](kicad/bom.csv)
 - [Checks and simulations](checks/README.md)
 - [Measurements for case designers](CASE.md)
+- [Files for ordering, 3D model and pictures](fabrication/README.md)
 
 The ESP32-S3-DevKitC-1 plugs into this board. **It also fits backwards:** its USB plugs go at the end marked "USB END". Everything is on this one board: probe jacks, thermocouple socket, RJ45 jack, power supplies, safety cutoff, screen, buttons and buzzer. The screen, the four buttons and the power light are on the front, facing the user. Every other part is on the back.
 
