@@ -140,7 +140,7 @@ Measured on the board file, against the limits JLCPCB publishes for a standard f
 
 | Area | Result | How |
 | --- | --- | --- |
-| KiCad rule check, and every pin against the intended design | 0 errors, 680 pins match | KiCad |
+| KiCad rule check, and every pin against the intended design | 0 errors, 678 pins match | KiCad |
 | Rail voltages, trip points and current limits with part tolerances | All inside limits | Calculated |
 | Power budget | 24.3W with a 1.5A blower and every other peak, from a 30W charger. A stalled servo on top makes 31W, and the charger could shut off | Calculated |
 | USB-C request | All four settings stay inside TI's ranges for 15V, at least 2A, up to 3A. A charger without 15V leaves the unit off | Calculated, needs a bench test |

@@ -95,14 +95,11 @@ The buttons are sealed E-Switch TL6300AF260QP (IP67, rated for 10 million presse
 | 7 | Unused | Blower speed signal (tach) |
 | 8 | Unused | Servo ground |
 
-**Two reserve links, not fitted.** They are empty 1206 pads for a later cable revision and change nothing until someone solders a link across. Use a 0 ohm link rated for 2A or a short wire.
+**One reserve link, R201, not fitted.** It is an empty pair of 1206 pads for a later cable revision and changes nothing until someone solders a link across. Use a 0 ohm link rated for 2A or a short wire.
 
-| Link | If fitted | Gives up |
-| --- | --- | --- |
-| R201 | Pin 2 also carries blower +, so two contacts share the current. It comes after the blower fuse | Pin 2 as a spare |
-| R202 | Pin 1 becomes another ground. Its track carries about 1A, so widen it first in a board meant for more | 4-wire fan speed control |
+With R201 fitted, pin 2 also carries blower +, so two contacts share the current. It comes after the blower fuse. The cable must then use pins 2 and 5 for power and join pins 4 and 8 at the damper for ground. With a 2A blower, pins 4 and 8 carry about 1A each. A stalled servo raises that to about 1.5A, the jack's limit, so the firmware must still switch the servo off. The blower fuse limit (R22) stays at 1.7A until it is changed too, and the current limits in the firmware rules assume one power pin, so they need new values as well.
 
-**Never fit them with an RDTC damper.** Those wire food probes to pins 1 and 2 and a thermocouple signal to pin 7, so R201 would put blower voltage on a probe. The damper cable needs matching wires, and the blower fuse limit (R22) stays at 1.7A until it is changed too.
+**Never fit R201 with an RDTC damper.** Those wire food probes to pins 1 and 2 and a thermocouple signal to pin 7, so R201 would put blower voltage on a probe.
 
 ## Analog inputs
 
