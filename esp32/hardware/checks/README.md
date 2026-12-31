@@ -40,7 +40,7 @@ The converters switch at 456 to 684kHz, which includes twice the ADS1115's 250kH
 
 ## Changed for the new converters
 
-The two LM2676 converters and their heatsinks were replaced by factory-fitted TPS54331 chips. All checks were repeated.
+The two LM2676 converters and their heatsinks were replaced by factory-fitted TPS54331 chips. All checks were repeated. The three electronic fuses were then changed from TPS25921 to TPS259631, because Mouser and Digi-Key had none of the first. The new chip has the same pins plus a heat pad.
 
 | Problem | Change | Result |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ The two LM2676 converters and their heatsinks were replaced by factory-fitted TP
 | The 4-wire fan output had no margin against ESD | R96 and C69 | 34V at Q3, which is rated 50V (simulated) |
 | The 5V converter could overshoot if it started while the 15V rail was still rising | R94 and R95 hold it off until about 7V | 5.2V of output needs less than its full duty from there (calculated) |
 
-These, and the size of the blower stop, came from a separate reviewer who checked the new circuit against the datasheets.
+The last four rows came from a separate reviewer who checked the new circuit against the datasheets.
 
 **Control loops (calculated).** Phase margin is at least 55° and gain margin at least 16dB, across new and worn-out capacitors, all loads and chip spread. The model uses TI's typical figures, so this still needs a bench test.
 
@@ -63,10 +63,10 @@ These were found on the earlier version with LM2676 converters.
 | --- | --- | --- |
 | The power LED's footprint was reversed, so it would never light | Pins swapped to match KiCad's footprint | Traced |
 | On a charger too weak for the blower, input transistor Q1 could sit half on and overheat | R80 holds Q1 on until about 7V. New D2, R3 and R4 values | Heat in Q1 falls from 3.5W to 0.05W (simulated) |
-| Blower fuse limit could be as low as 1.43A, under the largest blower's 1.5A | R22 is 158k instead of 150k | 1.53A at the lowest (calculated) |
+| Blower fuse limit could be as low as 1.43A, under the largest blower's 1.5A | R22 sets 1.7A (now 536 ohm with the TPS259631) | 1.53A at the lowest (calculated) |
 | Thermocouple error from the converter's offset was understated | Corrected to 4.6°C at worst. The firmware must store a one-time zero | 0.5°C after that (calculated) |
 | Start-up simulation left out the converters' output capacitors | Added | Input current peaked at 2.1A from 15V and 3.0A from 20V in that version (simulated) |
-| A sudden blower stop could come close to tripping its fuse | Firmware must keep the setting at 11.2V or less | 0.34V to spare (calculated) |
+| A sudden blower stop could come close to tripping its fuse | Firmware must keep the setting at 11.2V or less | 0.38V to spare (calculated) |
 | Heatsinks and sockets were missing from the parts list | Added | |
 
 ## Heat
@@ -75,15 +75,15 @@ At 65°C inside the case. "Used" is the share of the allowed temperature rise in
 
 | Part and case | Temperature | Limit | Used | Action |
 | --- | --- | --- | --- | --- |
-| U4, blower overloaded | shuts off near 155°C | 125°C | **over** | Protects itself and stays off |
-| U7, servo stalled hard | shuts off near 155°C | 125°C | **over** | Protects itself and stays off. Firmware also turns it off |
+| U4, blower overloaded | shuts off near 155°C | 125°C | **over** | Protects itself and retries. Firmware must turn it off |
+| U7, servo stalled hard | shuts off near 155°C | 125°C | **over** | Protects itself and retries. Firmware must turn it off |
 | ESP32 board's 3.3V regulator, radio transmitting nonstop | 130°C | 125°C | **108%, over** | Only happens in a radio test. Don't run one in the case |
 | RJ45 contact at 1.5A | | 1.5A near room temperature | **at max, over in a hot case** | We found no RJ45 jack rated higher. Hold the blower to 1.2A on average |
 | ESP32 module | 65°C air | 65°C air | **at max** | Measure the air in the case |
 | U1, 5V converter, servo stalled | 105°C | 125°C | 66% | Copper and holes under its heat pad |
 | U3, blower converter | 104°C | 125°C | 64% | Copper and holes under its heat pad |
 | ESP32 board's 3.3V regulator, normal Wi-Fi | 102°C | 125°C | 62% | Leave air space over it |
-| U4, 1.5A blower at full speed | 102°C | 125°C | 61% | Wide copper at its pins. 39% at 1.2A |
+| U4, 1.5A blower at full speed | 81°C | 125°C | 26% | Copper and holes under its heat pad |
 | D14, servo diode, servo stalled | 108°C | 150°C | 50% | Wide copper at its pads |
 | U12, USB-C chip at 3A | 80°C | 125°C | 25% | Wide copper on its heat pads |
 | Q1, weak supply | 127°C | 175°C | 56% | Uses a 1W allowance. The simulation shows 0.2W or less |
@@ -94,18 +94,18 @@ Most of these depend on datasheet figures for a standard test board, and a few o
 
 | Area | Result | How |
 | --- | --- | --- |
-| KiCad rule check, and every pin against the intended design | 0 errors, 634 pins match | KiCad |
+| KiCad rule check, and every pin against the intended design | 0 errors, 637 pins match | KiCad |
 | Rail voltages, trip points and current limits with part tolerances | All inside limits | Calculated |
 | Power budget | 24.3W with a 1.5A blower and every other peak, from a 30W charger. A stalled servo on top makes 31W, and the charger could shut off | Calculated |
 | USB-C request | All four settings stay inside TI's ranges for 15V, at least 2A, up to 3A. A charger without 15V leaves the unit off | Calculated, needs a bench test |
 | Voltage and power in the resistors and capacitors | All inside limits. Highest capacitor is at 48% of its rated voltage in normal use and 78% with one fault | Calculated |
 | Electrolytic capacitor life at 65°C | 4.6 years of nonstop running | Calculated |
-| Logic levels between chips | At least 0.35V of margin | Calculated |
+| Logic levels between chips | At least 0.23V of margin | Calculated |
 | Start-up from 15V, and from 21V if the charger or U12 is faulty | All inside limits. Input current peaks at 1.2A from 15V and 1.5A from 21V, limit 3A. A 9V charger stays disconnected | Simulated |
 | Weak chargers, 1A and 1.25A, with the blower at full | Q1 stays cool and the 5V supply holds, while the blower converter stops and restarts. The input sags to about 9V, so U12 may cut the power first (TI staff give about 11.5V for a sister chip), and the unit may restart over and over | Simulated without U12's cutoff, needs a bench test |
-| Converter switch failed short | Pin 5 reaches 13.2V, limit 13.5V. It passes only if the fuse opens in the 8µs that TI gives as typical | Simulated |
+| Converter switch failed short | Pin 5 reaches 13.0V with the 1.3µs that TI gives as typical, and 13.1V if the fuse takes 8µs. Limit 13.5V | Simulated |
 | Blower pin shorted to RJ45 pins 3, 6 and 7 | Every chip pin stays inside its limits | Simulated |
-| **RJ45 pin 5 shorted to ground** | **Pin 5 dips to -1.2V for a few microseconds. U4 is rated to -0.3V.** D8 and C23 are the protection TI recommends | Simulated, needs a bench test |
+| **RJ45 pin 5 shorted to ground** | **Pin 5 dips to -1.3V for a few microseconds. U4 is rated to -0.3V.** D8 and C23 are the protection TI recommends | Simulated, needs a bench test |
 | 1.7A blower switched on and off | Output rises by up to 0.19V, not enough to trip the fuse | Simulated |
 | 8kV ESD into probe, tach, servo and thermocouple pins | Chip pins stay inside limits | Simulated, simple clamp model |
 | Screen I2C edges | Under 1µs up to 200pF of cable at 100kHz | Simulated |

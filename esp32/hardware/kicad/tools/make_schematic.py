@@ -33,7 +33,7 @@ L.chip("NUP2105L", [("1", "IO1", PA), ("2", "IO2", PA)], [("3", "GND", PA)], 7)
 L.chip("ADS1115", [("4", "AIN0", I), ("5", "AIN1", I), ("6", "AIN2", I), ("7", "AIN3", I)], [("8", "VDD", PI), ("10", "SCL", I), ("9", "SDA", B), ("1", "ADDR", I), ("2", "ALERT", OC), ("3", "GND", PI)], 9)
 L.chip("TERMINAL_2", [("1", "+", PA), ("2", "-", PA)], [], 7)
 L.chip("TPS54331", [("2", "VIN", PI), ("3", "EN", I), ("4", "SS", PA), ("7", "GND", PI), ("9", "GND/pad", PI)], [("1", "BOOT", PA), ("8", "PH", PO), ("5", "VSENSE", I), ("6", "COMP", PA)], 10)
-L.chip("TPS25921", [("4", "IN", PI), ("3", "ENUV", I), ("8", "OVP", I), ("1", "GND", PI)], [("5", "OUT", PO), ("6", "~{FLT}", OC), ("7", "ILIM", PA), ("2", "SS", PA)], 10)
+L.chip("TPS259631", [("4", "IN", PI), ("3", "ENUV", I), ("8", "OVLO", I), ("1", "GND", PI), ("9", "PAD", PI)], [("5", "OUT", PO), ("6", "~{FLT}", OC), ("7", "ILM", PA), ("2", "DVDT", PA)], 10)
 L.chip("74HC123", [("1", "1~{A}", I), ("2", "1B", I), ("3", "1~{R}", I), ("9", "2~{A}", I), ("10", "2B", I), ("11", "2~{R}", I), ("8", "GND", PI)], [("16", "VCC", PI), ("15", "1RxCx", PA), ("14", "1Cx", PA), ("13", "1Q", O), ("4", "1~{Q}", O), ("7", "2RxCx", PA), ("6", "2Cx", PA), ("5", "2Q", O), ("12", "2~{Q}", O)], 12)
 L.chip("74HC08", [("1", "1A", I), ("2", "1B", I), ("4", "2A", I), ("5", "2B", I), ("9", "3A", I), ("10", "3B", I), ("12", "4A", I), ("13", "4B", I), ("7", "GND", PI)], [("14", "VCC", PI), ("3", "1Y", O), ("6", "2Y", O), ("8", "3Y", O), ("11", "4Y", O)], 10)
 L.chip("74AHCT125", [("2", "1A", I), ("1", "1~{OE}", I), ("5", "2A", I), ("4", "2~{OE}", I), ("9", "3A", I), ("10", "3~{OE}", I), ("12", "4A", I), ("13", "4~{OE}", I), ("7", "GND", PI)], [("14", "VCC", PI), ("3", "1Y", O), ("6", "2Y", O), ("8", "3Y", O), ("11", "4Y", O)], 10)
@@ -60,7 +60,7 @@ def fp(kind, val):
 D.fp = fp
 n = {}
 def r(p): n[p] = n.get(p, 0) + 1; return f"{p}{n[p]}"
-PRECISE = {"887": ("YR1B887RCC", "TE Connectivity"), "12.7k": ("YR1B12K7CC", "TE Connectivity"), "2.49k": ("RNF14BTE2K49", "Stackpole")}
+PRECISE = {"887": ("YR1B887RCC", "TE Connectivity"), "2.49k": ("RNF14BTE2K49", "Stackpole")}
 CERAMIC = {"1n 50V C0G": ("C322C102J5G5TA", "KEMET"), "10n 50V X7R": ("K103K15X7RF53H5", "Vishay"), "47n 50V X7R": ("C322C473K5R5TA", "KEMET"), "100n 50V X7R": ("K104K15X7RF53H5", "Vishay"),
            "470n 50V X7R": ("C330C474K5R5TA", "KEMET"), "1u 50V X7R": ("RCER71H105K2M1H03A", "Murata"), "4.7u 25V X7R": ("RCER71E475K2M1H03A", "Murata")}
 def resistor(v):       # part number from the value, so the two can't disagree
@@ -93,8 +93,8 @@ via = lambda net, part, far: [net, (*part[:3], far, *part[3:])]
 TO92 = "Package_TO_SOT_THT:TO-92L_Inline_Wide"
 def nmos(s, x, y, g, d, src): s.chip("NMOS_SOT23", r("Q"), "BSS138", x, y, {"1": g, "3": d, "2": src}, "Package_TO_SOT_SMD:SOT-23", MPN="BSS138", MFR="onsemi", JLC="C52895")
 def npn(s, x, y, b, c, e): s.chip("NPN_TO92", r("Q"), "2N3904", x, y, {"2": b, "3": c, "1": e}, TO92, MPN="2N3904BU", MFR="onsemi")
-def efuse(s, x, y, part, nets, jlc):
-    s.chip("TPS25921", r("U"), part, x, y, {"1": "GND", **nets}, "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", MPN=part + "DR", MFR="TI", JLC=jlc)
+def efuse(s, x, y, nets):
+    s.chip("TPS259631", r("U"), "TPS259631", x, y, {"1": "GND", "9": "GND", **nets}, "Package_SO:Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm_ThermalVias", MPN="TPS259631DDAR", MFR="TI", JLC="C2155778")
 def buck(s, x, y, vin, sw, k, caps, rc, rv, en):     # k: 5 or B, the end of every net name
     s.chip("TPS54331", r("U"), "TPS54331", x, y, {"2": vin, "3": en, "4": via("CSS" + k, smd("C", caps[0], "22n 50V X7R"), "GND"), "7": "GND", "9": "GND", "1": via("BOOT" + k, smd("C", r("C"), "100n 50V X7R"), sw), "8": sw, "5": "FB" + k, "6": "COMP" + k}, "Package_SO:Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm_ThermalVias", MPN="TPS54331DDAR", MFR="TI", JLC="C90761")
     s.column(x + 30, y + 23, ["COMP" + k, smd("R", rc, rv), "COMPX" + k, smd("C", caps[1], "10n 50V X7R"), "GND"]); s.column(x + 52, y + 23, ["COMP" + k, smd("C", caps[2], "220p 50V X7R"), "GND"])
@@ -133,8 +133,8 @@ s.column(230, 32, ["SW5", COIL(), "5V_RAW", smd("R", r("R"), "11k 1%"), "FB5", s
 s.column(270, 40, ["5V_RAW", BULK(), "GND"]); s.column(300, 40, ["5V_RAW", BULK(), "GND"]); s.column(330, 40, ["5V_RAW", smd("C", r("C"), "22u 25V X5R"), "GND"]); s.column(360, 40, ["5V_RAW", smd("C", "C63", "22u 25V X5R"), "GND"])
 s.note(262, 88, "Output 5.2V: 0.8V x (1 + 11k / 2k)\nLAYOUT: C7, C59 and D4 right at U1, in a small loop. Keep FB5 and\nCOMP5 short and away from SW5. U1's pad needs copper for its heat.\nC6, C8 and C9 hold the voltage up through peaks and faults.")
 s.frame(10, 140, 400, 105, "5V electronic fuse", "Cuts off if the converter ever fails high (6.0V) and limits current to 1.2A. D5 stops the ESP32 board's own USB port feeding back into this board.")
-efuse(s, 90, 185, "TPS25921A", {"4": "5V_RAW", "3": "UVLO5", "8": "OVP5", "5": "5V_FUSED", "6": "NC", "7": via("ILIM5", R("113k 1%"), "GND"), "2": via("SS5", C("10n 50V X7R"), "GND")}, "C189199")
-s.column(195, 165, ["5V_RAW", R("22k 1%"), "UVLO5", R("10k 1%"), "GND"]); s.column(245, 165, ["5V_RAW", R("33.2k 1%"), "OVP5", R("10k 1%"), "GND"])
+efuse(s, 90, 185, {"4": "5V_RAW", "3": "UVLO5", "8": "OVP5", "5": "5V_FUSED", "6": "NC", "7": via("ILIM5", R("750 1%"), "GND"), "2": via("SS5", C("100n 50V X7R"), "GND")})
+s.column(195, 165, ["5V_RAW", R("27k 1%"), "UVLO5", R("10k 1%"), "GND"]); s.column(245, 165, ["5V_RAW", R("40.2k 1%"), "OVP5", R("10k 1%"), "GND"])
 s.column(290, 165, ["+5V", SCHOTTKY(), "5V_FUSED"])
 s.column(335, 165, ["+5V", BULK(), "GND"]); s.column(365, 165, ["+5V", C("1u 50V X7R"), "GND"])
 tp(s, 300, 228, ["5V_RAW", "+5V", "GND"]); s.note(20, 215, "On above 4.4V, off above 6.0V. Current limit about 1.2A. Retries by itself after a fault.")
@@ -150,11 +150,11 @@ s.column(240, 30, ["BLW_VSET", R("2.49k 0.1%"), "VSET_FILT", R("2.49k 0.1%"), "F
 s.column(300, 34, ["BLW_RAW", BULK(), "GND"]); s.column(328, 34, ["BLW_RAW", BULK(), "GND"]); s.column(272, 82, ["BLW_RAW", smd("C", r("C"), "22u 25V X5R"), "GND"]); s.column(300, 82, ["BLW_RAW", smd("C", "C68", "22u 25V X5R"), "GND"]); s.column(328, 82, ["BLW_RAW", R("4.7k 1%"), "GND"])
 s.column(370, 34, ["BLOWER+", R("39k 1%"), "BLW_V_ADC", R("10k 1%"), "GND"]); s.column(370, 82, ["BLW_V_ADC", C("100n 50V X7R"), "GND"]); s.note(345, 74, "RJ45 pin 5 reading")
 s.note(17, 82, "LAYOUT: C16, C64 and D6 right at U3,\nin a small loop. Keep FBB and COMPB\nshort and away from SWB. U3's pad\nneeds copper for its heat.\nC18 and C19 limit how fast pin 5\nrises if U3 fails.")
-s.frame(10, 137, 207, 142, "Blower electronic fuse", "Stops the blower on overvoltage (12.6V), a short, or when the safety logic says so.\nIt stays off after a short until the firmware turns BLW_EN off and on.")
-efuse(s, 62, 185, "TPS25921L", {"4": "BLW_RAW", "3": "BLW_ON", "8": "OVPB", "5": "BLOWER+", "6": "BLW_FAULT", "7": via("ILIMB", R("158k 1%"), "GND"), "2": via("SSB", C("10n 50V X7R"), "GND")}, "C2653825")
-s.column(145, 162, ["BLW_RAW", R("100k 0.1%"), "OVPB_MID", ("R", "R79", "2.49k 0.1%", resistor("2.49k 0.1%")), "OVPB", R("12.7k 0.1%"), "GND"]); s.column(188, 162, ["+3V3", R("10k 1%"), "BLW_FAULT"])
+s.frame(10, 137, 207, 142, "Blower electronic fuse", "Stops the blower on overvoltage (12.6V), a short, or when the safety logic says so.\nAfter a short it retries by itself until the firmware turns BLW_EN off.")
+efuse(s, 62, 185, {"4": "BLW_RAW", "3": "BLW_ON", "8": "OVPB", "5": "BLOWER+", "6": "BLW_FAULT", "7": via("ILIMB", R("536 1%"), "GND"), "2": via("SSB", C("100n 50V X7R"), "GND")})
+s.column(145, 162, ["BLW_RAW", R("100k 0.1%"), "OVPB", R("10k 0.1%"), "OVPB_LO", ("R", "R79", "499 1%", resistor("499 1%")), "GND"]); s.column(188, 162, ["+3V3", R("10k 1%"), "BLW_FAULT"])
 s.column(35, 226, ["BLOWER+", CLAMP(), "GND"]); s.column(65, 226, ["BLOWER+", SCHOTTKY(), "GND"]); s.column(95, 226, ["BLOWER+", C("1u 50V X7R"), "GND"]); s.column(120, 226, ["BLOWER+", R("10k 1%"), "GND"])
-s.note(17, 262, "LAYOUT: wide copper at U4's pins for heat. D8 and its\n1u capacitor sit right at its output.\nCurrent limit about 1.68A.")
+s.note(17, 262, "LAYOUT: wide copper at U4's pins for heat. D8 and its\n1u capacitor sit right at its output.\nCurrent limit about 1.7A.")
 s.frame(218, 137, 192, 113, "Keeps the damper port off if the firmware stops", "Each heartbeat restarts a 0.33 second timer. If heartbeats stop, the timer runs out.\nThe blower and servo each need the timer and their own enable signal.")
 s.chip("74HC123", r("U"), "CD74HC123E", 262, 190, {"1": "GND", "2": "HEARTBEAT", "3": "+3V3", "9": "+3V3", "10": "GND", "11": "GND", "8": "GND", "16": "+3V3", "15": "WDT_RC", "14": "GND", "13": "ARMED", "4": "NC", "7": "NC", "6": "NC", "5": "NC", "12": "NC"}, "Package_DIP:DIP-16_W7.62mm_LongPads", MPN="CD74HC123E", MFR="TI")
 s.chip("74HC08", r("U"), "SN74HC08N", 356, 190, {"1": "ARMED", "2": "BLW_EN", "4": "ARMED", "5": "SERVO_EN", "9": "GND", "10": "GND", "12": "GND", "13": "GND", "7": "GND", "14": "+3V3", "3": "BLW_ON", "6": "SERVO_ON", "8": "NC", "11": "NC"}, "Package_DIP:DIP-14_W7.62mm_LongPads", MPN="SN74HC08N", MFR="TI")
@@ -170,8 +170,8 @@ for i, net in enumerate(("FAN_PWM_OUT", "RJ45_SPARE", "SERVO_OUT", "TACH_IN")): 
 s.note(136, 102, "R200 measures all current that\nreturns through the cable:\n0.05V per amp.")
 s.note(17, 137, "R201 and R202 are NOT FITTED. They are a reserve for a later cable: R201 puts blower + on pin 2 as well,\nR202 puts ground on pin 1. Never fit them with an RDTC damper, or R202 with a 4-wire fan.\nEach contact is rated 1.5A, the same as the largest blower.")
 s.frame(195, 10, 215, 150, "Servo power electronic fuse", "Limits the servo to 1A. D14 blocks the blower's 12V if the cable shorts pins 3 and 5.")
-efuse(s, 250, 60, "TPS25921L", {"4": "5V_RAW", "3": "SERVO_ON", "8": "OVPS", "5": "SERVO_FUSED", "6": "SERVO_FLT", "7": via("ILIMS", R("95.3k 1%"), "GND"), "2": via("SSS", C("10n 50V X7R"), "GND")}, "C2653825")
-s.column(330, 35, ["5V_RAW", R("33.2k 1%"), "OVPS", R("10k 1%"), "GND"]); s.column(360, 35, ["SERVO_EN", R("10k 1%"), "GND"]); s.column(360, 70, ["SERVO_ON", R("4.7k 1%"), "GND"]); s.column(385, 35, ["+3V3", R("10k 1%"), "SERVO_FLT", R("1k 1%"), "SERVO_FAULT"])
+efuse(s, 250, 60, {"4": "5V_RAW", "3": "SERVO_ON", "8": "OVPS", "5": "SERVO_FUSED", "6": "SERVO_FLT", "7": via("ILIMS", R("909 1%"), "GND"), "2": via("SSS", C("100n 50V X7R"), "GND")})
+s.column(330, 35, ["5V_RAW", R("40.2k 1%"), "OVPS", R("10k 1%"), "GND"]); s.column(360, 35, ["SERVO_EN", R("10k 1%"), "GND"]); s.column(360, 70, ["SERVO_ON", R("4.7k 1%"), "GND"]); s.column(385, 35, ["+3V3", R("10k 1%"), "SERVO_FLT", R("1k 1%"), "SERVO_FAULT"])
 s.column(215, 104, ["SERVO_5V", SCHOTTKY(), "SERVO_FUSED"]); s.column(245, 104, ["SERVO_5V", BULK(), "GND"]); s.column(275, 104, ["SERVO_5V", CLAMP(), "GND"]); s.column(305, 104, ["SERVO_5V", SCHOTTKY(), "GND"])
 s.note(200, 137, "LAYOUT: wide copper at U7's pins for heat.")
 s.frame(10, 165, 195, 108, "Servo signal", "5V signal as on the original. The 1k resistor and clamp survive 12V on pin 6.")

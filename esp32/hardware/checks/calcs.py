@@ -14,7 +14,7 @@ def ohm(s): m = re.match(r"([\d.]+)([kMR]?)", s); return float(m[1]) * {"": 1, "
 def farad(s): m = re.match(r"([\d.]+)([unp])", s); return float(m[1]) * {"u": 1e-6, "n": 1e-9, "p": 1e-12}[m[2]]
 fitted = lambda r: "DNP" not in val[r]
 def res(a, b):
-    if {a, b} == {"BLW_RAW", "OVPB"}: return res(a, "OVPB_MID") + res("OVPB_MID", b)   # two resistors in series
+    if {a, b} == {"OVPB", "GND"}: return res(a, "OVPB_LO") + res("OVPB_LO", b)   # two resistors in series
     r = [x for x in val if re.match(r"R\d", x) and fitted(x) and {pins.get((x, "1")), pins.get((x, "2"))} == {a, b}]; assert len(r) == 1, (a, b, r); return ohm(val[r[0]])
 def head(t): print("\n" + t + "\n" + "-" * len(t))
 def check(what, v, unit, lo=None, hi=None, note=""):
@@ -30,18 +30,18 @@ def fbk(rail, node, tol, extra=None):
     if extra is None: f = lambda vf: spread(lambda x, y: vf * (1 + x / y) + 1e-7 * x, t, b, tol=(tol,) * 2)
     else: f = lambda vf: spread(lambda x, y, z: vf + x * (vf / y + (vf - extra[0]) / z), t, b, extra[1], tol=(tol,) * 3)
     return f(FB[0])[0], f(FB[1])[1]
-def trip(rail, node, tol, th=(1.35, 1.43)): t, b = res(rail, node), res(node, "GND"); return spread(lambda x, y: th[0] * (1 + x / y) - 1e-7 * x, t, b, tol=(tol,) * 2)[0], spread(lambda x, y: th[1] * (1 + x / y) + 1e-7 * x, t, b, tol=(tol,) * 2)[1]
+def trip(rail, node, tol, th=(1.17, 1.22)): t, b = res(rail, node), res(node, "GND"); return spread(lambda x, y: th[0] * (1 + x / y) - 1e-7 * x, t, b, tol=(tol,) * 2)[0], spread(lambda x, y: th[1] * (1 + x / y) + 1e-7 * x, t, b, tol=(tol,) * 2)[1]
 v5 = fbk("5V_RAW", "FB5", .01); check("5V_RAW lowest", v5[0], "V", lo=4.9); check("5V_RAW highest", v5[1], "V", hi=5.5)
 o5 = trip("5V_RAW", "OVP5", .01); check("5V fuse: gap from highest output to lowest overvoltage trip", o5[0] - v5[1], "V", lo=.25); check("5V fuse: highest trip", o5[1], "V", hi=6.5, note="ESP32 board regulator and AHCT logic stand 6V or more, D5 takes off 0.4V")
-u5 = trip("5V_RAW", "UVLO5", .01, (1.36, 1.42)); check("5V fuse turns on below the lowest 5V", u5[1], "V", hi=v5[0] - .2)
-s = res("BLW_VSET", "VSET_FILT") + res("VSET_FILT", "FBB"); top = fbk("BLW_RAW", "FBB", .001, (0, s)); VMIN = 5.1; low = fbk("BLW_RAW", "FBB", .001, (3.3 * 1.02 * (11.43 - VMIN) / (11.43 - 4.80), s)); bot = fbk("BLW_RAW", "FBB", .001, (3.3, s))
-check("Blower supply highest, PWM pin at 0V", top[1], "V", hi=12); check("Blower supply at the same setting, lowest", top[0], "V", lo=11); check(f"Blower supply set to {VMIN}V, the firmware's floor: lowest", low[0], "V", lo=4.40, note="the blower fuse can need 4.40V. Includes 2% on the 3.3V rail. The firmware must not ask for less"); check("Blower supply lowest setting, highest", bot[1], "V", hi=5.5)
+u5 = trip("5V_RAW", "UVLO5", .01, (1.18, 1.22)); check("5V fuse turns on below the lowest 5V", u5[1], "V", hi=v5[0] - .2)
+s = res("BLW_VSET", "VSET_FILT") + res("VSET_FILT", "FBB"); top = fbk("BLW_RAW", "FBB", .001, (0, s)); VMIN = 4.8; low = fbk("BLW_RAW", "FBB", .001, (3.3 * 1.02 * (11.43 - VMIN) / (11.43 - 4.80), s)); bot = fbk("BLW_RAW", "FBB", .001, (3.3, s))
+check("Blower supply highest, PWM pin at 0V", top[1], "V", hi=12); check("Blower supply at the same setting, lowest", top[0], "V", lo=11); check(f"Blower supply set to {VMIN}V, the firmware's floor: lowest", low[0], "V", lo=3.0, note="the blower fuse needs 2.7V. Includes 2% on the 3.3V rail"); check("Blower supply lowest setting, highest", bot[1], "V", hi=5.5)
 check("Blower supply highest if the PWM pin floats", fbk("BLW_RAW", "FBB", .001)[1], "V", hi=11)
-ob = trip("BLW_RAW", "OVPB", .001); check("Blower fuse: gap from highest output to lowest overvoltage trip", ob[0] - top[1], "V", lo=.3, note="load switching is simulated in sims.py"); RISE = .19 + .05 + .04; check("Blower fuse: gap left at an 11.2V setting after a 1.5A blower switches off", ob[0] - top[1] * 11.2 / 11.43 - RISE, "V", lo=.25, note="0.19V rise, 0.09V ripple peaks, both from sims.py. The firmware must not ask for more than 11.2V"); check("Blower fuse: highest trip", ob[1], "V", hi=13.2)
+ob = trip("BLW_RAW", "OVPB", .0015); check("Blower fuse: gap from highest output to lowest overvoltage trip", ob[0] - top[1], "V", lo=.3, note="load switching is simulated in sims.py"); RISE = .19 + .05 + .04; check("Blower fuse: gap left at an 11.2V setting after a 1.5A blower switches off", ob[0] - top[1] * 11.2 / 11.43 - RISE, "V", lo=.25, note="0.19V rise, 0.09V ripple peaks, both from sims.py. The firmware must not ask for more than 11.2V"); check("Blower fuse: highest trip", ob[1], "V", hi=13.2)
 DUTY = .90; RDS = .15; duty = (14.25 - .3 - 1.5 * RDS) * DUTY - .06 - .5 * (1 - DUTY); check("Blower supply can still reach its highest setting from 14.25V", duty, "V", lo=top[1], note="90% largest duty, TI minimum"); print(f"info If the input were only 11.4V, the blower gets at most about {(11.4 - .3 - 1.5 * RDS) * DUTY - .1:.1f}V")
-ACC = {"ILIMB": (1.43 / 1.57, 1.70 / 1.57), "ILIMS": (.93, 1.062), "ILIM5": (.92, 1.07)}   # TI: 150k, 95.3k, and between the two
-lim = {n: tuple((.01073 * res(n, "GND") / 1e3 - .018) * k for k in (a, 1, b)) for n, (a, b) in ACC.items()}; IB, IS, I5 = lim["ILIMB"], lim["ILIMS"], lim["ILIM5"]
-check("Blower current limit, lowest", IB[0], "A", lo=1.5, note=f"nominal {IB[1]:.2f}, highest {IB[2]:.2f}. The largest blower is 1.5A. TI: 15% less while the fuse has 12V across it, as at start-up, so the firmware must start slowly"); check("Servo limit, lowest", IS[0], "A", lo=.9)
+ACC = {"ILIMB": (1.83 / 2.004 * .99, 2.147 / 2.004 * 1.01), "ILIMS": (.949 / 1.005 * .99, 1.051 / 1.005 * 1.01), "ILIM5": (1.83 / 2.004 * .99, 2.147 / 2.004 * 1.01)}   # TI: at 453 ohm and at 909 ohm, plus the 1% resistor
+lim = {n: tuple((903 / res(n, "GND") + .0112) * k for k in (a, 1, b)) for n, (a, b) in ACC.items()}; IB, IS, I5 = lim["ILIMB"], lim["ILIMS"], lim["ILIM5"]
+check("Blower current limit, lowest", IB[0], "A", lo=1.5, note=f"nominal {IB[1]:.2f}, highest {IB[2]:.2f}. The largest blower is 1.5A. The chip can overheat while it holds this limit with 12V across it, so the firmware must start slowly"); check("Servo limit, lowest", IS[0], "A", lo=.9)
 Rz, Rh = res("ON_REF", "ON_BASE"), res("Q1_OUT", "ON_BASE")
 on = lambda vz, vbe: vz + vbe + Rz * (vbe / res("ON_BASE", "GND") + vbe / Rh + 5e-6)
 off = lambda vbe: vbe * (1 + Rh / res("ON_BASE", "GND"))          # once Q1 is on, R80 from the output holds it on alone
@@ -80,7 +80,7 @@ nv = lambda n, k: N.get(n, (3.4, 3.9))[k]
 for d, hi_, lo_ in (("VSW_SENSE", "V15", "GND"), ("OVPB", "BLW_RAW", "GND"), ("OVP5", "5V_RAW", "GND"), ("UVLO5", "5V_RAW", "GND"), ("OVPS", "5V_RAW", "GND"), ("BLW_V_ADC", "BLOWER+", "GND")): x, y = res(hi_, d), res(d, lo_); N[d] = tuple(nv(hi_, k) * y / (x + y) for k in (0, 1))
 FIX = {("SERVO_CLAMP", "SERVO_OUT"): (5.2, 13.2), ("BOOT5", "SW5"): (6, 8), ("BOOTB", "SWB"): (6, 8), ("LED_15V", "V15"): (13.8, 19), ("SERVO_BUF", "SERVO_CLAMP"): (.6, 1.3), ("TACH_CLAMP", "TACH_IN"): (3.4, 13.2), ("CABLE_GND", "GND"): (.14, .14), ("+3V3", "+3V3A"): (.06, .10)}   # R61 only sees the few mA the probe supply draws
 FIX |= {("FAN_DRAIN", "FAN_PWM_OUT"): (.3, .5)} | {(f"{n}_ADC", f"{n}_JACK"): (3.4, 9.6) for n in ("PIT", "FOOD1", "FOOD2", "FOOD3")} | {("+3V3A", f"{n}_JACK"): (3.4, 10.2) for n in ("PIT", "FOOD1", "FOOD2", "FOOD3")} | {("TC_FP", "TC_P"): (.1, 9.6), ("TC_FN", "TC_N"): (.1, 9.6)}
-DIV = {"VSW_SENSE", "OVPB", "OVPB_MID", "OVP5", "UVLO5", "OVPS", "BLW_V_ADC", "FB5", "FBB", "Q1_GATE"}
+DIV = {"VSW_SENSE", "OVPB", "OVPB_LO", "OVP5", "UVLO5", "OVPS", "BLW_V_ADC", "FB5", "FBB", "Q1_GATE"}
 def across(a, b, k):
     if a in DIV and b != "GND": a, b = b, a
     return abs(nv(a, k) - nv(b, k)) if b in DIV and b != "Q1_GATE" else max(nv(a, k), nv(b, k))
@@ -110,12 +110,12 @@ T5 = I5[2] + IS[2]
 H = [ # ref, what, highest continuous W, worst fault or peak W, C/W, max C, source of C/W
  ("U1", "5V converter", buck(15, 5.2, .75), buck(15, 5.2, T5), 48.7, 125, "TI, standard test board"),
  ("U3", "Blower converter", buck(15, 11.4, 1.5), buck(15, 11.4, IB[2]), 48.7, 125, "TI, standard test board"),
- ("U2", "5V fuse", .135 * i5[0] ** 2, .135 * i5[1] ** 2, 120.8, 125, "TI"),
- ("U4", "Blower fuse, 1.2A average blower", .135 * 1.2 ** 2, .135 * 1.2 ** 2, 120.8, 125, "TI, standard test board"),
- ("U4", "Blower fuse, 1.5A blower at full speed", .135 * 1.5 ** 2, .135 * 1.5 ** 2, 120.8, 125, "TI, standard test board"),
- ("U7", "Servo fuse", .135 * .3 ** 2, .135 * IS[2] ** 2, 120.8, 125, "TI"),
- ("U4 fault", "Blower overload, pin 5 pulled down to 6V", .135 * 1.5 ** 2, 5.5 * IB[1], 120.8, 125, "TI. Shuts itself off"),
- ("U7 fault", "Servo stalled hard, pin 3 pulled down to 2V", .01, 3.2 * IS[1], 120.8, 125, "TI. Shuts itself off"),
+ ("U2", "5V fuse", .131 * i5[0] ** 2, .131 * i5[1] ** 2, 52.7, 125, "TI, pad soldered down"),
+ ("U4", "Blower fuse, 1.2A average blower", .131 * 1.2 ** 2, .131 * 1.2 ** 2, 52.7, 125, "TI, standard test board"),
+ ("U4", "Blower fuse, 1.5A blower at full speed", .131 * 1.5 ** 2, .131 * 1.5 ** 2, 52.7, 125, "TI, standard test board"),
+ ("U7", "Servo fuse", .131 * .3 ** 2, .131 * IS[2] ** 2, 52.7, 125, "TI, pad soldered down"),
+ ("U4 fault", "Blower overload, pin 5 pulled down to 6V", .131 * 1.5 ** 2, 5.5 * IB[1], 52.7, 125, "TI, pad soldered down. Shuts itself off"),
+ ("U7 fault", "Servo stalled hard, pin 3 pulled down to 2V", .01, 3.2 * IS[1], 52.7, 125, "TI, pad soldered down. Shuts itself off"),
  ("Q1", "Input transistor", .02 * 1.7 * 1.7 ** 2, 1.0, 62, 175, "Infineon. Worst: weak supply, 1W allowed in sims.py"),
  ("D4", "5V converter diode", di(15, 5.2, .75, .4, 55), di(15, 5.2, T5, .42, 55), 55, 150, "assumed: needs about 5 square cm of copper. Leakage included"),
  ("D6", "Blower converter diode, half speed", max(di(15, v, 1.5, .4, 55) for v in (6, 8, 11.4)), max(di(15, v, IB[2], .42, 55) for v in (6, 8, 11.4)), 55, 150, "assumed: needs about 5 square cm of copper. Leakage included"),
@@ -145,7 +145,7 @@ V = 3.2; drv = lambda i: V - i * 66          # ESP32 pin: about 17 ohm, taken fo
 def hi(what, voh, vih): check(what + ": high", voh - vih, "V", lo=.2, note=f"{voh:.2f} V sent, {vih:.2f} V needed")
 def lo(what, vol, vil): check(what + ": low", vil - vol, "V", lo=.2, note=f"{vol:.2f} V sent, {vil:.2f} V allowed")
 hi("ESP32 to the timer and AND gates (HC logic)", drv(V / 1e4), .7 * V + .1); lo("ESP32 to the timer and AND gates", .1, .2 * V)
-hi("AND gate to the electronic fuses", V - .2, 1.42); lo("AND gate to the electronic fuses", .3, 1.30)
+hi("AND gate to the electronic fuses", V - .2, 1.22); lo("AND gate to the electronic fuses", .3, .53)
 hi("Servo signal into the 5V buffer", drv(V / 1e4), 2.0); hi("Servo signal out at the lowest 5V (4.39V), 5V servo input (assumed 3.0V)", 4.39 - .2, 3.0)
 f = res("+3V3", "SERVO_FLT"); s = res("SERVO_FLT", "SERVO_FAULT"); hi("Fuse fault to ESP32", V - (f + s) * 1e-6, .75 * V); lo("Fuse fault to ESP32", .1, .25 * V)
 t = res("TACH_IN", "TACH_CLAMP") + res("+3V3", "TACH_IN"); hi("Tach to ESP32", V - t * .5e-6, .75 * V); lo("Tach to ESP32 (fan pulls to 0.4V)", .45, .25 * V)

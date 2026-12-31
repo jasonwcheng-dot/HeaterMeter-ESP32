@@ -116,9 +116,9 @@ Rx blow bx 100
 R200 cg 0 0.05
 R31 cg cs 1k
 C27 cs 0 100n IC={iblow * .05}
-R23 rawb ov 102.49k
-R24 ov 0 12.7k
-C97 ov 0 10p IC={vset * 12.7 / 115.19}
+R23 rawb ov 100k
+R24 ov 0 10.499k
+C97 ov 0 10p IC={vset * 10.499 / 110.499}
 Rs1 v15 vs 62k
 Rs2 vs 0 10k
 C4 vs 0 100n IC={vin * 10 / 72}
@@ -276,7 +276,7 @@ I1 raw 0 PWL(0 0 2m 0 2.02m 1.7 8m 1.7 8.005m 0)
 
 # ---------------------------------------------------------------- converter switch fails short
 def short(vs, start, load, trip, L, bulk, esr, off, out, ro=.09):
-    """The dead switch joins the 15V rail to the inductor. The fuse opens "off" after its overvoltage point (TI: 8us)"""
+    """The dead switch joins the 15V rail to the inductor. The fuse opens "off" after its overvoltage point (TI: 1.3us typical)"""
     r = run(f"""V0 s 0 {vs}
 R0 s s1 0.15
 L0 s1 vi 0.8u IC={load * start / vs}
@@ -302,8 +302,8 @@ Rt d2 0 50
 S1 raw out d2 0 SWF
 .model SWF SW(RON=100MEG ROFF={ro} VT=0.5 VH=0.1)
 .tran 0.1u 3m 0 0.1u UIC""", ["v(out)", "v(raw)"]); return r["v(out)"].max(), r["v(raw)"].max()
-for name, starts, loads, trip, out, lo_ in (("blower", (4.8, 8, 11.85), (0, 1.5), 12.995, "1u", 13.5), ("5V", (5.0, 5.47), (.2, 2.3), 6.277, "330u", 6.6)):
-    for off in (8e-6, 16e-6):
+for name, starts, loads, trip, out, lo_ in (("blower", (4.8, 8, 11.85), (0, 1.5), 12.89, "1u", 13.5), ("5V", (5.0, 5.47), (.2, 2.3), 6.23, "330u", 6.6)):
+    for off in (1.5e-6, 8e-6):
         @job("faults")
         def f(name=name, starts=starts, loads=loads, trip=trip, out=out, lo_=lo_, off=off):
             a = [short(15.75, s, i, trip, 10e-6 * k, b, e, off, out) for s in starts for i in loads for k in (.8, 1.2) for b, e in ((400e-6, .04), (660e-6, .0215))]; t = f"{name} converter, fuse opens in {off * 1e6:.0f}us"
@@ -335,7 +335,7 @@ D9 lat vv DCL
 Vvv vv 0 1.2
 .model DCL D(IS=1f)
 Bq q0 0 V = V(lat) > 0.5 ? 1 : 0
-Tq q0 0 q 0 Z0=50 TD=3u
+Tq q0 0 q 0 Z0=50 TD=5u
 Rq q 0 50
 C1 out1 0 1u IC=11.5
 D1 0 out1 DSCH
@@ -347,7 +347,7 @@ R2 d 0 8
 Vk k 0 PWL(0 0 1u 0 1.05u 1)
 .model SW1 SW(RON=0.03 ROFF=1G VT=0.5 VH=0.1)
 .tran 2n 30u 0 2n UIC""", ["v(out1)", "i(vs)", "i(l1)"])
-    return o + [row("Pin 5 to ground", "peak current through the fuse before it opens (3us)", r["i(vs)"].max(), "A", hi=80), row("Pin 5 to ground", "KNOWN: pin 5 goes below the fuse chip's -0.3V limit for microseconds", r["v(out1)"].min(), "V", lo=-1.5)]
+    return o + [row("Pin 5 to ground", "peak current through the fuse before it opens (5us)", r["i(vs)"].max(), "A", hi=80), row("Pin 5 to ground", "KNOWN: pin 5 goes below the fuse chip's -0.3V limit for microseconds", r["v(out1)"].min(), "V", lo=-1.5)]
 
 # ---------------------------------------------------------------- 8kV contact ESD (IEC 61000-4-2 network)
 def esd(net, vec, title, unit, hi, scale=1):

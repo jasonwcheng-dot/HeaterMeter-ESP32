@@ -26,10 +26,10 @@ Two ready-made parts remain: the ESP32 board and the thermocouple socket. An ear
 | Input protection | D1, D27, D28, F1 (5A), Q1 | Q1 turns on above about 10.6V, so a charger that only gives 5V or 9V never sees the large capacitors |
 | Input noise filter | L3, 10µH | Keeps the converters' switching noise off the supply wires |
 | 5V supply | TI TPS54331 (U1) | 5.2V before the fuse and diode, about 4.7V at the ESP32 board. Starts once the 15V rail passes about 7V |
-| 5V electronic fuse | TI TPS25921A (U2) | Cuts off at about 6V, limits to 1.2A. D5 blocks power coming back from the ESP32 board |
+| 5V electronic fuse | TI TPS259631 (U2) | Cuts off at about 6V, limits to 1.2A. D5 blocks power coming back from the ESP32 board |
 | Blower supply | TI TPS54331 (U3) | 4.8 to 11.4V, 1.5A. Stops when the 15V rail falls below about 9V, so a weak charger can't take the ESP32 board down with it |
-| Blower electronic fuse | TI TPS25921L (U4) | Cuts off at about 12.6V, limits to 1.7A, stays off until the firmware resets it |
-| Servo electronic fuse | TI TPS25921L (U7) | Limits to 1A. D14 blocks 12V coming back from the cable |
+| Blower electronic fuse | TI TPS259631 (U4) | Cuts off at about 12.6V, limits to 1.7A. Retries by itself after a short, so the firmware must turn it off |
+| Servo electronic fuse | TI TPS259631 (U7) | Limits to 1A. D14 blocks 12V coming back from the cable |
 | Watchdog | CD74HC123E, SN74HC08N | Turns the blower and servo off if the firmware stops |
 | Thermocouple | Second ADS1115 (U10), RT1 | Read directly, without an amplifier. RT1 measures the socket's own temperature |
 | Analog inputs | 2 x TI ADS1115 (U9, U10) | Eight inputs, listed below |
@@ -43,7 +43,7 @@ The AD8495 thermocouple amplifier of the v4.3 was dropped because every version 
 - Mouser and Digi-Key stock was checked in late December 2026, partly from pages stored in October to December. We chose nothing that either marks as discontinued.
 - The ESP32-S3-DevKitC-1-N16R8 was out of stock at Mouser until late February 2027. The N32R16V version fits the same sockets and pins, but needs its own firmware build.
 - The Omega thermocouple socket comes in packs of five. SparkFun sells single ones (PRT-13612).
-- **Thin factory stock:** LCSC, JLCPCB's parts supplier, listed only a few hundred TPS25921L and TPS25730D, and its TVS2200 page read out of stock. Digi-Key had the TVS2200. JLCPCB can also order parts from outside distributors, which adds two to four weeks. Check all three before ordering.
+- **Thin factory stock:** LCSC, JLCPCB's parts supplier, listed only a few hundred TPS25730D, and its TVS2200 page read out of stock. Digi-Key had the TVS2200. JLCPCB can also order parts from outside distributors, which adds two to four weeks. Check all three before ordering.
 - **About $110 each for five units, or $95 each for ten** (estimate, within about 15%). That covers every part on the board including the ESP32 board and thermocouple socket, the bare board, and JLCPCB's assembly fees and factory parts. It leaves out the front panel, case, charger, shipping, tax and duty.
 - JLCPCB's assembly fee is mostly fixed, about $75 to $85 an order, so it falls from about $16 a unit at five to $9 at ten.
 - Automotive grades are used where a stocked part cost about the same: the coils (L1 to L3), the builder's 1µF and 4.7µF ceramic capacitors, and F2 are AEC-Q200.
@@ -129,7 +129,7 @@ The converter holds its feedback pin at 0.8V. Four 0.1% resistors set the output
 | 0V | 11.4V, 11.9V at most with part tolerances |
 | 3.3V | 4.8V |
 
-The electronic fuse trips between 12.2V and 13.0V. The firmware measures the real voltage and corrects it.
+The electronic fuse trips between 12.2V and 12.9V. The firmware measures the real voltage and corrects it.
 
 ## Keeping the blower off
 
@@ -157,9 +157,9 @@ The aim is that the unit survives occasional rain without a sealed case. It isn'
 The breadboard firmware doesn't do these yet. **Don't connect a blower until it does.**
 
 1. Send heartbeats from the control loop itself, at least every 0.1 seconds. Never use a timer or a PWM output for them. After a late heartbeat, turn both enables off before sending the next one, or the blower restarts at its old voltage.
-2. Start and restart the blower at its lowest voltage and ramp up. The fuse limits current about 15% lower while the blower is starting.
-3. Keep the blower setting between 5.1V and 11.2V. Below that the fuse may not turn on. Above it, a sudden stop can trip the fuse.
-4. After a blower fault, turn the enable off, set the lowest voltage, wait 2 seconds, retry a few times, then stay off until the user restarts it. Ignore both fault signals while their output is turned off.
+2. Start and restart the blower at its lowest voltage and ramp up. The fuse can overheat and cut out if the blower starts at full voltage.
+3. Keep the blower setting at 11.2V or less. Above it, a sudden stop can trip the fuse.
+4. After a blower fault, latch the fault and turn the enable off at once, because the fuse retries by itself. Then set the lowest voltage, wait 2 seconds, retry a few times, then stay off until the user restarts it. Ignore both fault signals while their output is turned off.
 5. Stop the blower if the pit doesn't respond to full air, and warn that wet readings can't be trusted.
 6. Slow the blower if the 15V rail falls below 13V, which means the charger is too weak. The USB-C chip may cut the power at about 11.5V.
 7. Don't move the servo while the blower runs at full power. A 30W charger could shut off.
