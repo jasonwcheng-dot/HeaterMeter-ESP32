@@ -17,3 +17,4 @@ save('Bourns_MF-RHT050',[(bx(-1.2,6.3,-1.55,1.55,1.5,12.7),Y)])
 g=cq.Workplane('YZ').circle(2.5).extrude(20).translate((0,0,5)); c=[(bx(x,x+6,-3.1,3.1,0,8),G) for x in(-.5,14.5)]
 save('Fuse_5x20_clips',[(g,W)]+c)
 save('Texas_WQFN-38_6x4',[(bx(-3,3,-2,2,0,.8),K)])
+save('Diodes_PowerDI-5',[(bx(-1.9,2.75,-2,2,.05,1.15),K),(bx(-3.25,-1.9,-1.5,1.5,0,.25),G),(bx(2.6,3.25,-1.4,-.4,0,.25),G),(bx(2.6,3.25,.4,1.4,0,.25),G)])

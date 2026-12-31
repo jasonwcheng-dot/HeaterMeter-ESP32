@@ -16,6 +16,8 @@ The factory fits the small surface-mount parts. Builders solder everything else,
 - **Factory:** the USB-C jack and its 15V request circuit, both power converters, the two probe converters, the three electronic fuses, the surge clamps and the small transistors, with the small parts next to them. The smallest is 0603 (1.6 x 0.8mm).
 - **Builder:** the other connectors, the large capacitors, the logic chips and every other part. The "Soldered by" column of the [parts list](kicad/bom.csv) says which is which. It gives JLCPCB's part numbers for the factory's share, and the exact number to use at Digi-Key, Mouser or a US assembler.
 
+The 2N3904's legs (Q2, Q4) are spread to a 2.54mm hole spacing. Buy the version with formed leads, or bend them gently.
+
 Two ready-made parts remain: the ESP32 board and the thermocouple socket. An earlier all-surface-mount version is in the Git history at commit `4e1ca78`.
 
 ## Blocks
@@ -42,8 +44,9 @@ The AD8495 thermocouple amplifier of the v4.3 was dropped because every version 
 
 - Mouser and Digi-Key stock was checked in late December 2026, partly from pages stored in October to December. We chose nothing that either marks as discontinued.
 - The ESP32-S3-DevKitC-1-N16R8 was out of stock at Mouser until late February 2027. The N32R16V version fits the same sockets and pins, but needs its own firmware build.
+- **Backup for the USB-C chip:** Infineon CYPD3177. Resistors set it to 15V without programming, and it was well stocked at Mouser, Digi-Key and LCSC. It isn't a drop-in part: it needs an external power switch and a new layout around the jack.
 - The Omega thermocouple socket comes in packs of five. SparkFun sells single ones (PRT-13612).
-- **Thin factory stock:** LCSC, JLCPCB's parts supplier, listed only a few hundred TPS25730D, and its TVS2200 page read out of stock. Digi-Key had the TVS2200. JLCPCB can also order parts from outside distributors, which adds two to four weeks. Check all three before ordering.
+- **Thin factory stock:** LCSC, JLCPCB's parts supplier, listed only a few hundred TPS25730D (Mouser and Digi-Key each had about 5,000), and its TVS2200 page read out of stock. Digi-Key had the TVS2200. JLCPCB can also order parts from outside distributors, which adds two to four weeks. Check all three before ordering.
 - **About $110 each for five units, or $95 each for ten** (estimate, within about 15%). That covers every part on the board including the ESP32 board and thermocouple socket, the bare board, and JLCPCB's assembly fees and factory parts. It leaves out the front panel, case, charger, shipping, tax and duty.
 - JLCPCB's assembly fee is mostly fixed, about $75 to $85 an order, so it falls from about $16 a unit at five to $9 at ten.
 - Automotive grades are used where a stocked part cost about the same: the coils (L1 to L3), the builder's 1µF and 4.7µF ceramic capacitors, and F2 are AEC-Q200.
@@ -175,13 +178,27 @@ The breadboard firmware doesn't do these yet. **Don't connect a blower until it 
 
 1. Keep the thermocouple socket and RT1 together, at least 60mm from the converters, with no power current flowing under them.
 2. Keep U12, J1, D1 and C55 together at the board edge, with wide copper on the jack's power pins and U12's heat pads.
-3. Put C16, C64 and D6 right at U3, and C7, C59 and D4 right at U1, each in a small loop with short wide copper. Give D4 and D6 about 5 square cm of copper each for their heat. Keep the feedback and COMP parts close to the chip and away from the coil. Put D8 and C23 right at U4's output.
-4. Hang the ESP32's antenna over the board edge, with no copper beneath it.
+3. Put C16, C64 and D6 right at U3, and C7, C59 and D4 right at U1, each in a small loop with short wide copper. Give D4 and D6 a copper area on the front at their cathode pads, at least 0.7 square cm, and about eight holes to the ground layer at the other pad. Larger switching copper would cool a little better and radiate more. Keep the feedback and COMP parts close to the chip and away from the coil. Put D8 and C23 right at U4's output.
+4. Cut the board away under the ESP32's antenna, and keep copper off every layer around the cutout.
 5. Keep cable ground separate from board ground except at R200.
 6. Give U2, U4 and U7 wide copper at their pins, and U1 and U3 copper and holes under their heat pads.
 7. Print each connector's function on the board.
-8. Keep the ESP32 board's BOOT and RESET buttons reachable.
-9. Size every blower path for 2A.
+8. Keep the ESP32 board's BOOT and RESET buttons reachable, and nothing taller than 9mm where its two USB plugs go.
+9. Bring each cable signal to its surge protection part first, and only then to the rest of the circuit.
+10. Size every blower path for 2A.
+
+## Board
+
+119.5 x 122.5mm, four layers, 1.6mm thick, with a 27 x 8.1mm cutout at the ESP32's antenna.
+
+| Layer | Copper assumed | Use |
+| --- | --- | --- |
+| Front | 1oz | Parts, signals, power areas |
+| Inner 1 | 0.5oz | Ground, unbroken except for holes |
+| Inner 2 | 0.5oz | Power areas and ground |
+| Back | 1oz | Signals, power areas, ground |
+
+The checks assume 0.21mm between the front and the ground layer, as in JLCPCB's standard four-layer build. Order 1oz inner copper if you want about 6°C less at the hottest parts (simulated).
 
 ## Still open
 

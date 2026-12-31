@@ -29,9 +29,13 @@
     "version": 3
   },
   "net_settings": {
+    "meta": {
+      "version": 4
+    },
     "classes": [
       {
         "name": "Default",
+        "priority": 2147483647,
         "clearance": 0.19,
         "track_width": 0.2,
         "via_diameter": 0.6,

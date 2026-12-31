@@ -1,9 +1,10 @@
-# Schematic checks
+# Schematic and layout checks
 
-Checks made on the draft schematic (factory-fitted power and small parts, the rest through-hole) before board layout. **Nothing has been built, so none of this is a measurement.** Each result is one of:
+Checks made on the draft schematic (factory-fitted power and small parts, the rest through-hole), then on the copper of the draft layout. **Nothing has been built, so none of this is a measurement.** Each result is one of:
 
 - **Simulated:** ngspice, in [sims.py](sims.py)
 - **Calculated:** worst-case arithmetic from datasheet limits, in [calcs.py](calcs.py), which reads its parts and connections from the schematic
+- **On the layout:** the same methods applied to the board file's real copper, in [layout/](layout)
 - **Bench only:** can't be settled without a prototype
 
 The chip makers' SPICE models either don't exist or are locked to other simulators. In the simulations each chip is a simple stand-in built from its datasheet numbers.
@@ -30,13 +31,13 @@ The converters switch at 456 to 684kHz, which includes twice the ADS1115's 250kH
 | Blower converter feedback pin | 1mV | 40mV |
 | Blower setting, from the 20kHz PWM | 21mV. It could put up to 84mV on the blower | 60mV, and 150mV on the blower |
 | Blower fuse trip pin | 2mV | 25mV |
-| 15V rail | 114mV | 750mV |
+| 15V rail | 121mV | 750mV |
 | USB-C jack and cable | under 1mV | 150mV |
 
 - **Slower ripple** from the blower motor, Wi-Fi bursts and the buzzer moves a single probe sample by up to 2.3°C, but a full 125ms reading by only 0.02°C.
 - **Changed because of this:** L3 (10µH) was added, and C48 (68µF) now sits behind the USB-C circuit. Together they keep the converters' ripple off the charger cable.
-- **Assumed until the board is laid out:** 20mV of ground noise at the jacks, 2pF from the blower converter to each probe wire, and 6 to 9ns switching edges. We'll repeat this with the real copper.
-- **Spikes shorter than about 20ns** at each switching edge aren't counted in the table. They depend on the board's copper, so they belong to the check after layout.
+- **Repeated with the layout's copper resistance:** nothing moved past a limit. Still assumed are 20mV of ground noise at the jacks, 2pF from the blower converter to each probe wire, and 6 to 9ns switching edges. The first two should be higher than what this layout gives.
+- **Spikes shorter than about 20ns** at each switching edge aren't counted in the table. Look for them on the bench.
 
 ## Changed for the new converters
 
@@ -46,7 +47,7 @@ The two LM2676 converters and their heatsinks were replaced by factory-fitted TP
 | --- | --- | --- |
 | The new chip keeps running at low input, so a weak charger could pull the 15V rail down until Q1 overheated (4W) | R92 and R93 stop the blower converter below about 9V | 0.04W in Q1, and the 5V supply keeps running (simulated) |
 | A sudden blower stop could raise the output by more than 0.3V | Faster control loop: R91 is 180k | 0.19V at 1.7A (simulated) |
-| Leakage in the converters' diodes grows with heat and could have run away | D4 and D6 are a larger 5A type, and leakage is now in the heat calculation | 103°C at worst, if each has about 5 square cm of copper (calculated) |
+| Leakage in the converters' diodes grows with heat and could have run away | D4 and D6 are now the PDS560, with far less leakage when hot. Leakage is in the heat calculation | 113°C with everything running, limit 150°C (simulated on the layout) |
 | The first small transistor chosen was too slow for the screen's signals | BSS138 for Q3 and Q5 to Q7 | Rise time under 0.8µs with 200pF of cable (simulated) |
 | The 4-wire fan output had no margin against ESD | R96 and C69 | 34V at Q3, which is rated 50V (simulated) |
 | The 5V converter could overshoot if it started while the 15V rail was still rising | R94 and R95 hold it off until about 7V | 5.2V of output needs less than its full duty from there (calculated) |
@@ -63,7 +64,7 @@ These were found on the earlier version with LM2676 converters.
 | --- | --- | --- |
 | The power LED's footprint was reversed, so it would never light | Pins swapped to match KiCad's footprint | Traced |
 | On a charger too weak for the blower, input transistor Q1 could sit half on and overheat | R80 holds Q1 on until about 7V. New D2, R3 and R4 values | Heat in Q1 falls from 3.5W to 0.05W (simulated) |
-| Blower fuse limit could be as low as 1.43A, under the largest blower's 1.5A | R22 sets 1.7A (now 536 ohm with the TPS259631) | 1.53A at the lowest (calculated) |
+| Blower fuse limit could be as low as 1.43A, under the largest blower's 1.5A | R22 sets 1.7A (now 510 ohm with the TPS259631) | 1.61A at the lowest (calculated) |
 | Thermocouple error from the converter's offset was understated | Corrected to 4.6°C at worst. The firmware must store a one-time zero | 0.5°C after that (calculated) |
 | Start-up simulation left out the converters' output capacitors | Added | Input current peaked at 2.1A from 15V and 3.0A from 20V in that version (simulated) |
 | A sudden blower stop could come close to tripping its fuse | Firmware must keep the setting at 11.2V or less | 0.38V to spare (calculated) |
@@ -71,7 +72,7 @@ These were found on the earlier version with LM2676 converters.
 
 ## Heat
 
-At 65°C inside the case. "Used" is the share of the allowed temperature rise in the worst fault or short peak. Every other part is under 50%. `calcs.py` prints the full table.
+Each part by itself, at 65°C inside the case. The next section heats everything at once. "Used" is the share of the allowed temperature rise in the worst fault or short peak. Every other part is under 50%. `calcs.py` prints the full table.
 
 | Part and case | Temperature | Limit | Used | Action |
 | --- | --- | --- | --- | --- |
@@ -80,21 +81,41 @@ At 65°C inside the case. "Used" is the share of the allowed temperature rise in
 | ESP32 board's 3.3V regulator, radio transmitting nonstop | 130°C | 125°C | **108%, over** | Only happens in a radio test. Don't run one in the case |
 | RJ45 contact at 1.5A | | 1.5A near room temperature | **at max, over in a hot case** | We found no RJ45 jack rated higher. Hold the blower to 1.2A on average |
 | ESP32 module | 65°C air | 65°C air | **at max** | Measure the air in the case |
-| U1, 5V converter, servo stalled | 105°C | 125°C | 66% | Copper and holes under its heat pad |
-| U3, blower converter | 104°C | 125°C | 64% | Copper and holes under its heat pad |
+| U1, 5V converter, servo stalled | 106°C | 125°C | 68% | Copper and holes under its heat pad |
+| U3, blower converter | 107°C | 125°C | 70% | Copper and holes under its heat pad |
 | ESP32 board's 3.3V regulator, normal Wi-Fi | 102°C | 125°C | 62% | Leave air space over it |
 | U4, 1.5A blower at full speed | 81°C | 125°C | 26% | Copper and holes under its heat pad |
-| D14, servo diode, servo stalled | 108°C | 150°C | 50% | Wide copper at its pads |
+| D14, servo diode, servo stalled | 107°C | 150°C | 50% | Wide copper at its pads |
 | U12, USB-C chip at 3A | 80°C | 125°C | 25% | Wide copper on its heat pads |
 | Q1, weak supply | 127°C | 175°C | 56% | Uses a 1W allowance. The simulation shows 0.2W or less |
 
 Most of these depend on datasheet figures for a standard test board, and a few on assumed ones, so they need measuring.
 
+## On the layout
+
+All of this is calculation or simulation on the board file's copper. The tools are rough, so trust the size of a margin and not its last digit.
+
+| Check | Result | Limit |
+| --- | --- | --- |
+| KiCad rule check and comparison with the schematic | 0 errors, nothing unconnected. 7 warnings: 4 for labels under parts that overhang the edge, 1 for smaller holes than the library's under U12, 2 for USB data pads left unused on purpose | 0 errors |
+| Voltage lost in the copper, 21 power paths at 1 to 3A | 51mV at worst, in the servo's 5V. The blower's path at 2A loses 31mV from the fuse to the jack | |
+| Most current through one hole | 2.2A, in a 0.8mm hole | |
+| Temperature, everything on, 1.5A blower nonstop | D6 113°C, U3 111°C, L2 101°C, probe area 69°C | 150, 125, 125°C |
+| **Servo stalled and blower at its fuse limit, nonstop** | **D6 would pass 200°C.** Its leakage grows with heat and never settles | Firmware must cut the servo within 1 second. The watchdog cuts both if the firmware stops |
+| Digital tracks against their edge speed | At most 0.56 of the length where reflections start to matter | 1 |
+| I2C rise time | 0.26µs | 1µs |
+| Quiet tracks beside busy ones | At most 3.3mm within 1mm of each other | |
+| ESD, distance from a cable pin to its protection | 2 to 11mm, with a ground hole within 1.5mm | 16mm |
+| Radiation from each converter's input loop at 3m | About 36dB below the FCC class B line | 6dB below |
+
+- **The radiation figure is an estimate of one source.** Cables usually radiate more than the board. Only a measurement can show that a finished unit meets a rule.
+- The leakage in the temperature runs is the diode maker's maximum, which most parts stay well below.
+
 ## Results by area
 
 | Area | Result | How |
 | --- | --- | --- |
-| KiCad rule check, and every pin against the intended design | 0 errors, 643 pins match | KiCad |
+| KiCad rule check, and every pin against the intended design | 0 errors, 645 pins match | KiCad |
 | Rail voltages, trip points and current limits with part tolerances | All inside limits | Calculated |
 | Power budget | 24.3W with a 1.5A blower and every other peak, from a 30W charger. A stalled servo on top makes 31W, and the charger could shut off | Calculated |
 | USB-C request | All four settings stay inside TI's ranges for 15V, at least 2A, up to 3A. A charger without 15V leaves the unit off | Calculated, needs a bench test |
@@ -122,5 +143,7 @@ Most of these depend on datasheet figures for a standard test board, and a few o
 8. The 15V request with several chargers and cables, including 15V at 2A, weaker ones, and 5V-only and 9V-only ones.
 
 ## Running them
+
+`layout/dump.py` reads the board file with KiCad's Python and writes `geo.json`. Then, in the same folder, `power.py`, `signals.py` and `heat.py` (`S=.5` for a quick run). Rerun them after any layout change.
 
 `python3 calcs.py` needs only Python. `python3 sims.py` needs ngspice and numpy, and takes about a minute. Add `ripple`, `start`, `steps`, `faults`, `esd` or `bus` to run one group.

@@ -102,9 +102,9 @@ life = 5000 * 2 ** ((105 - AMB - 10) / 10) / 8766; check("Electrolytic capacitor
 
 head("4. Heat in every part that dissipates more than 10 mW, at 65C inside the case")
 def buck(vin, vo, i): d = min((vo + .5) / vin, DUTY); return i * i * d * RDS + .5 * vin * i * 40e-9 * 684e3 + vin * .001 + i * d * .01    # hot switch resistance, highest frequency; 40ns of switching edges assumed
-def di(vin, vo, i, vf, th):       # catch diode: conduction, plus leakage that grows with its own heat. 8mA at 100C and 15V assumed (rated 20mA at 40V), doubling every 12C
+def di(vin, vo, i, vf, th):       # catch diode: conduction, plus leakage that grows with its own heat. PDS560: 30mA at most at 125C and 60V, 2mA typical. 10mA assumed at 15V, doubling every 12C
     p = i * (1 - vo / vin) * vf; t = AMB
-    for _ in range(200): t = AMB + th * (p + vin * min(vo / vin, 1) * 8e-3 * 2 ** ((min(t, 300) - 100) / 12))
+    for _ in range(200): t = AMB + th * (p + vin * min(vo / vin, 1) * 10e-3 * 2 ** ((min(t, 300) - 125) / 12))
     return (t - AMB) / th
 T5 = I5[2] + IS[2]
 H = [ # ref, what, highest continuous W, worst fault or peak W, C/W, max C, source of C/W
@@ -117,8 +117,8 @@ H = [ # ref, what, highest continuous W, worst fault or peak W, C/W, max C, sour
  ("U4 fault", "Blower overload, pin 5 pulled down to 6V", .131 * 1.5 ** 2, 5.5 * IB[1], 52.7, 125, "TI, pad soldered down. Shuts itself off"),
  ("U7 fault", "Servo stalled hard, pin 3 pulled down to 2V", .01, 3.2 * IS[1], 52.7, 125, "TI, pad soldered down. Shuts itself off"),
  ("Q1", "Input transistor", .02 * 1.7 * 1.7 ** 2, 1.0, 62, 175, "Infineon. Worst: weak supply, 1W allowed in sims.py"),
- ("D4", "5V converter diode", di(15, 5.2, .75, .4, 55), di(15, 5.2, T5, .42, 55), 55, 150, "assumed: needs about 5 square cm of copper. Leakage included"),
- ("D6", "Blower converter diode, half speed", max(di(15, v, 1.5, .4, 55) for v in (6, 8, 11.4)), max(di(15, v, IB[2], .42, 55) for v in (6, 8, 11.4)), 55, 150, "assumed: needs about 5 square cm of copper. Leakage included"),
+ ("D4", "5V converter diode", di(15, 5.2, .75, .42, 58), di(15, 5.2, T5, .48, 58), 58, 150, "simulated on this board, alone. Leakage included"),
+ ("D6", "Blower converter diode, half speed", max(di(15, v, 1.5, .46, 58) for v in (6, 8, 11.4)), max(di(15, v, IB[2], .48, 58) for v in (6, 8, 11.4)), 58, 150, "simulated on this board, alone. Leakage included"),
  ("D5", "Diode to +5V", .45 * i5[0], .5 * i5[1], 80, 150, "assumed"),
  ("D14", "Diode to the servo", .45 * .3, .5 * IS[2], 80, 150, "assumed"),
  ("L1", "5V inductor", .030 * 1.4 * .75 ** 2 + .15, .030 * 1.4 * T5 ** 2 + .2, 40, 125, "assumed; core loss assumed"),

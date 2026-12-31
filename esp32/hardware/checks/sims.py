@@ -3,7 +3,7 @@
 Needs ngspice and numpy. Run all: python3 sims.py   One group: python3 sims.py ripple
 The chips have no SPICE model that ngspice can use, so each one is replaced by a simple stand-in built from its
 datasheet numbers (switch resistance, trip point, delay, bandwidth). Passive parts, diodes and MOSFETs are modelled.
-No board copper is included yet: these runs are repeated with the layout's resistance and inductance once it exists."""
+The ripple runs include the layout's copper resistance, taken from layout/power.py, and an estimated 3nH between the two converters' inputs."""
 import os, subprocess, sys, tempfile
 import numpy as np
 from concurrent.futures import ThreadPoolExecutor
@@ -66,8 +66,10 @@ R93b l3x v15 0.028
 C93 qd c93 20p
 R93c c93 v15 20
 R93a qd v15 2k
-{bulk(6, 'v15', vin)}{big(7, 'v15', vin, 10e-6)}{bulk(15, 'v15', vin)}{big(16, 'v15', vin, 10e-6)}
-{buck('5', 'v15', 'sw5', 'raw5', d5, F, L, i5, 0, rds)}{buck('b', 'v15', 'swb', 'rawb', db, F * 1.04, L, iblow, .37, rds)}
+Rcu1 v15 v15a 14m
+Lcu1 v15a v15b 3n IC={i5 * d5}
+{bulk(6, 'v15b', vin)}{big(7, 'v15b', vin, 10e-6)}{bulk(15, 'v15', vin)}{big(16, 'v15', vin, 10e-6)}
+{buck('5', 'v15b', 'sw5', 'raw5', d5, F, L, i5, 0, rds)}{buck('b', 'v15', 'swb', 'rawb', db, F * 1.04, L, iblow, .37, rds)}
 {bulk(8, 'raw5', v5)}{bulk(9, 'raw5', v5)}{big(10, 'raw5', v5, 22e-6)}
 {bulk(18, 'rawb', vset)}{bulk(19, 'rawb', vset)}{big(20, 'rawb', vset, 22e-6)}
 R8 raw5 fb5 11k
@@ -80,7 +82,7 @@ R17 vf vset 2.49k
 Vset vset 0 PULSE(0 3.3 0 20n 20n 25u 50u)
 C17 vf 0 1u IC={.5 * (.8 + 1.65)}
 C99 fbb 0 5p IC=0.8
-Rf raw5 fused 0.09
+Rf raw5 fused 0.107
 D55 fused p5 DSCH
 {bulk(12, 'p5', rail)}{cer(13, 'p5', rail)}I5 p5 0 {i5}
 * 3.3V regulator on the ESP32 board: 40dB of rejection at the switching frequency assumed, 22uF of its own output capacitors
@@ -90,7 +92,7 @@ R33 r3 v33 0.1
 R61 v33 va 10
 {cap(41, 'va', 47e-6 * k, .3 * e, '8n', 3.3)}{cer(42, 'va', 3.3, 1e-7)}
 R48 va jack 10k
-* assumed until layout: 20mV of ground noise at the jacks and 2pF from the blower switch node to each probe line
+* assumed, and well above what the layout should give: 20mV of ground noise at the jacks and 2pF from the blower switch node to each probe line
 Vgn pg 0 PULSE(-10m 10m 0 50n 50n {.5 / F} {1 / F})
 Ck1 swb jack 2p
 Ck2 swb tcp 2p
@@ -109,7 +111,7 @@ Rad tfp tfn 710k
 Rcj va cj 32.4k
 Rnt cj 0 10k
 C39 cj 0 100n IC=0.78
-Rb rawb blow 0.09
+Rb rawb blow 0.118
 {cer(23, 'blow', vset)}Lcab blow bx 1.4u IC={iblow}
 Ib bx cg {iblow}
 Rx blow bx 100
