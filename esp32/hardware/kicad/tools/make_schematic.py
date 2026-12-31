@@ -76,6 +76,7 @@ BULK = lambda: ("CP", r("C"), "330u 35V", dict(MPN="EEU-FR1V331U", MFR="Panasoni
 SMALL = lambda: ("CP", r("C"), "47u 50V", dict(MPN="EEU-FR1H470", MFR="Panasonic"))
 SCHOTTKY = lambda ref=None: ("DS", ref or r("D"), "40V 3A Schottky", dict(MPN="B340B-13-F", MFR="Diodes Inc", fp="Diode_SMD:D_SMB", JLC="C85099"))
 SIG = lambda: ("DS", r("D"), "BAT85", dict(MPN="BAT85S-TAP", MFR="Vishay", fp="Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal"))
+CATCH = lambda: ("DS", r("D"), "40V 5A Schottky", dict(MPN="B540C-13-F", MFR="Diodes Inc", fp="Diode_SMD:D_SMC", JLC="C72264"))   # in the converters: larger, so it runs cooler
 CLAMP = lambda: ("TVS", r("D"), "SMBJ13A", dict(MPN="SMBJ13A-13-F", MFR="Diodes Inc", fp="Diode_SMD:D_SMB", JLC="C135042"))
 COIL = lambda ref=None: ("L", ref or r("L"), "10uH 7.5A", dict(MPN="SRP1038A-100M", MFR="Bourns", fp="hm:Bourns_SRP1038A", JLC="C780184"))
 ESD = lambda: ("TVS2", r("D"), "SMAJ16CA", dict(MPN="SMAJ16CA-13-F", MFR="Diodes Inc", fp="Diode_SMD:D_SMA", JLC="C134960"))   # both directions, 16V standoff: survives 12V from a shorted cable
@@ -84,19 +85,19 @@ FACTORY = {"10k 1%": ("R_0603_1608Metric", "0603WAF1002T5E", "Uniroyal or any", 
            "470 1%": ("R_0603_1608Metric", "0603WAF4700T5E", "Uniroyal or any", "C23179"), "10n 50V X7R": ("C_0603_1608Metric", "0603B103K500NT", "FH or any", "C57112"), "100n 50V X7R": ("C_0603_1608Metric", "CC0603KRX7R9BB104", "Yageo or any", "C14663"),
            "330p 50V C0G": ("C_0603_1608Metric", "CL10C331JB8NNNC", "Samsung or any", "C1664"), "4.7u 50V X7R": ("C_1206_3216Metric", "1206B475K500NT", "FH or any", "C29823"), "10u 25V X5R": ("C_0805_2012Metric", "CL21A106KAYNNNE", "Samsung or any", "C15850"),
            "10k 0.1%": ("R_0603_1608Metric", "RT0603BRD0710KL", "Yageo", "C95204"), "100k 0.1%": ("R_0603_1608Metric", "RT0603BRD07100KL", "Yageo", "C122538"), "11k 1%": ("R_0603_1608Metric", "0603WAF1102T5E", "Uniroyal or any", "C25950"), "2k 1%": ("R_0603_1608Metric", "0603WAF2001T5E", "Uniroyal or any", "C22975"),
-           "100k 1%": ("R_0603_1608Metric", "0603WAF1003T5E", "Uniroyal or any", "C25803"), "330k 1%": ("R_0603_1608Metric", "0603WAF3303T5E", "Uniroyal or any", "C23137"), "47k 1%": ("R_0603_1608Metric", "0603WAF4702T5E", "Uniroyal or any", "C25819"), "220p 50V X7R": ("C_0603_1608Metric", "CL10B221KB8NNNC", "Samsung or any", "C1603"), "22n 50V X7R": ("C_0603_1608Metric", "CL10B223KB8NNNC", "Samsung or any", "C21122"),
+           "100k 1%": ("R_0603_1608Metric", "0603WAF1003T5E", "Uniroyal or any", "C25803"), "330k 1%": ("R_0603_1608Metric", "0603WAF3303T5E", "Uniroyal or any", "C23137"), "47k 1%": ("R_0603_1608Metric", "0603WAF4702T5E", "Uniroyal or any", "C25819"), "68k 1%": ("R_0603_1608Metric", "0603WAF6802T5E", "Uniroyal or any", "C23231"), "180k 1%": ("R_0603_1608Metric", "0603WAF1803T5E", "Uniroyal or any", "C22827"), "220p 50V X7R": ("C_0603_1608Metric", "CL10B221KB8NNNC", "Samsung or any", "C1603"), "22n 50V X7R": ("C_0603_1608Metric", "CL10B223KB8NNNC", "Samsung or any", "C21122"),
            "10u 50V X5R": ("C_1206_3216Metric", "CL31A106KBHNNNE", "Samsung", "C13585"), "22u 25V X5R": ("C_1206_3216Metric", "CL31A226KAHNNNE", "Samsung", "C12891")}
 def smd(kind, ref, v):
     f, m, maker, jlc = FACTORY[v]; return (kind, ref, v, dict(MPN=m, MFR=maker, JLC=jlc, fp=("Resistor_SMD:" if kind == "R" else "Capacitor_SMD:") + f))
 via = lambda net, part, far: [net, (*part[:3], far, *part[3:])]
 TO92 = "Package_TO_SOT_THT:TO-92L_Inline_Wide"
-def nmos(s, x, y, g, d, src): s.chip("NMOS_SOT23", r("Q"), "AO3400A", x, y, {"1": g, "3": d, "2": src}, "Package_TO_SOT_SMD:SOT-23", MPN="AO3400A", MFR="AOS", JLC="C20917")
+def nmos(s, x, y, g, d, src): s.chip("NMOS_SOT23", r("Q"), "BSS138", x, y, {"1": g, "3": d, "2": src}, "Package_TO_SOT_SMD:SOT-23", MPN="BSS138", MFR="onsemi", JLC="C52895")
 def npn(s, x, y, b, c, e): s.chip("NPN_TO92", r("Q"), "2N3904", x, y, {"2": b, "3": c, "1": e}, TO92, MPN="2N3904BU", MFR="onsemi")
 def efuse(s, x, y, part, nets, jlc):
     s.chip("TPS25921", r("U"), part, x, y, {"1": "GND", **nets}, "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", MPN=part + "DR", MFR="TI", JLC=jlc)
-def buck(s, x, y, vin, sw, k, caps, rc, en="NC"):     # k: 5 or B, the end of every net name. With EN open the chip pulls it up itself
+def buck(s, x, y, vin, sw, k, caps, rc, rv, en):     # k: 5 or B, the end of every net name
     s.chip("TPS54331", r("U"), "TPS54331", x, y, {"2": vin, "3": en, "4": via("CSS" + k, smd("C", caps[0], "22n 50V X7R"), "GND"), "7": "GND", "9": "GND", "1": via("BOOT" + k, smd("C", r("C"), "100n 50V X7R"), sw), "8": sw, "5": "FB" + k, "6": "COMP" + k}, "Package_SO:Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm_ThermalVias", MPN="TPS54331DDAR", MFR="TI", JLC="C90761")
-    s.column(x + 30, y + 23, ["COMP" + k, smd("R", rc, "100k 1%"), "COMPX" + k, smd("C", caps[1], "10n 50V X7R"), "GND"]); s.column(x + 52, y + 23, ["COMP" + k, smd("C", caps[2], "220p 50V X7R"), "GND"])
+    s.column(x + 30, y + 23, ["COMP" + k, smd("R", rc, rv), "COMPX" + k, smd("C", caps[1], "10n 50V X7R"), "GND"]); s.column(x + 52, y + 23, ["COMP" + k, smd("C", caps[2], "220p 50V X7R"), "GND"])
 def tp(s, x, y, nets):
     for i, t in enumerate(nets): s.chip("TESTPOINT", r("TP"), t.replace("+", ""), x + i * 30.48, y, {"1": t}, "TestPoint:TestPoint_THTPad_D2.0mm_Drill1.0mm")
 
@@ -125,9 +126,9 @@ s.frame(10, 218, 175, 45, "Test points"); tp(s, 40, 242, ["VIN", "V15", "GND", "
 # ---------------------------------------------------------------- 2 5V supply
 s = Sheet(D, "2-logic-supply", "2 5V supply", 3)
 s.frame(10, 10, 400, 125, "5V converter", "The factory solders this block, except C6, C8 and C9. 3A part, loaded to 2.4A at most.")
-buck(s, 128, 50, "V15", "SW5", "5", ("C60", "C61", "C62"), "R90")
+buck(s, 128, 50, "V15", "SW5", "5", ("C60", "C61", "C62"), "R90", "100k 1%", "EN_5"); s.column(92, 82, ["V15", smd("R", "R94", "330k 1%"), "EN_5", smd("R", "R95", "68k 1%"), "GND"]); s.note(24, 88, "Starts at about 7V, so the output\ncan't overshoot while V15 rises.")
 s.column(24, 32, ["V15", BULK(), "GND"]); s.column(48, 32, ["V15", smd("C", r("C"), "10u 50V X5R"), "GND"]); s.column(72, 32, ["V15", smd("C", "C59", "10u 50V X5R"), "GND"])
-s.column(205, 80, ["SW5", SCHOTTKY(), "GND"])
+s.column(205, 80, ["SW5", CATCH(), "GND"])
 s.column(230, 32, ["SW5", COIL(), "5V_RAW", smd("R", r("R"), "11k 1%"), "FB5", smd("R", r("R"), "2k 1%"), "GND"])
 s.column(270, 40, ["5V_RAW", BULK(), "GND"]); s.column(300, 40, ["5V_RAW", BULK(), "GND"]); s.column(330, 40, ["5V_RAW", smd("C", r("C"), "22u 25V X5R"), "GND"]); s.column(360, 40, ["5V_RAW", smd("C", "C63", "22u 25V X5R"), "GND"])
 s.note(262, 88, "Output 5.2V: 0.8V x (1 + 11k / 2k)\nLAYOUT: C7, C59 and D4 right at U1, in a small loop. Keep FB5 and\nCOMP5 short and away from SW5. U1's pad needs copper for its heat.\nC6, C8 and C9 hold the voltage up through peaks and faults.")
@@ -141,9 +142,9 @@ tp(s, 300, 228, ["5V_RAW", "+5V", "GND"]); s.note(20, 215, "On above 4.4V, off a
 # ---------------------------------------------------------------- 3 blower
 s = Sheet(D, "3-blower-supply", "3 Blower supply and safety cutoff", 4)
 s.frame(10, 10, 400, 122, "Blower converter, 4.8 to 11.4V", "The PWM signal pulls the output down: 0V gives 11.4V, 3.3V gives 4.8V. The factory solders U3 and its small parts.")
-buck(s, 124, 50, "V15", "SWB", "B", ("C65", "C66", "C67"), "R91", "EN_B"); s.column(88, 82, ["V15", smd("R", "R92", "330k 1%"), "EN_B", smd("R", "R93", "47k 1%"), "GND"]); s.note(78, 122, "Blower stops below 9V, so a weak charger can't pull the rest down.")
+buck(s, 124, 50, "V15", "SWB", "B", ("C65", "C66", "C67"), "R91", "180k 1%", "EN_B"); s.column(88, 82, ["V15", smd("R", "R92", "330k 1%"), "EN_B", smd("R", "R93", "47k 1%"), "GND"]); s.note(78, 122, "Blower stops below 9V, so a weak charger can't pull the rest down.")
 s.column(22, 32, ["V15", BULK(), "GND"]); s.column(44, 32, ["V15", smd("C", r("C"), "10u 50V X5R"), "GND"]); s.column(66, 32, ["V15", smd("C", "C64", "10u 50V X5R"), "GND"])
-s.column(196, 82, ["SWB", SCHOTTKY(), "GND"])
+s.column(196, 82, ["SWB", CATCH(), "GND"])
 s.column(205, 30, ["SWB", COIL(), "BLW_RAW", R("10k 0.1%"), "FBB", R("887 0.1%"), "GND"])
 s.column(240, 30, ["BLW_VSET", R("2.49k 0.1%"), "VSET_FILT", R("2.49k 0.1%"), "FBB"]); s.column(268, 30, ["VSET_FILT", C("1u 50V X7R"), "GND"])
 s.column(300, 34, ["BLW_RAW", BULK(), "GND"]); s.column(328, 34, ["BLW_RAW", BULK(), "GND"]); s.column(272, 82, ["BLW_RAW", smd("C", r("C"), "22u 25V X5R"), "GND"]); s.column(300, 82, ["BLW_RAW", smd("C", "C68", "22u 25V X5R"), "GND"]); s.column(328, 82, ["BLW_RAW", R("4.7k 1%"), "GND"])
@@ -177,7 +178,7 @@ s.frame(10, 165, 195, 108, "Servo signal", "5V signal as on the original. The 1k
 s.chip("74AHCT125", r("U"), "SN74AHCT125N", 60, 210, {"2": "SERVO_SIG", "1": "GND", "5": "GND", "4": "+5V", "9": "GND", "10": "+5V", "12": "GND", "13": "+5V", "7": "GND", "14": "+5V", "3": via("SERVO_BUF", R("100 1%"), "SERVO_CLAMP"), "6": "NC", "8": "NC", "11": "NC"}, "Package_DIP:DIP-14_W7.62mm_LongPads", MPN="SN74AHCT125N", MFR="TI")
 s.column(140, 205, ["+5V", SIG(), "SERVO_CLAMP", SIG(), "GND"]); s.column(183, 185, ["SERVO_CLAMP", R("1k 1% 0.6W"), "SERVO_OUT"]); s.column(165, 210, ["SERVO_SIG", R("10k 1%"), "GND"]); s.column(172, 240, ["+5V", C("100n 50V X7R"), "GND"]); s.column(115, 235, ["SERVO_CLAMP", C("1n 50V C0G"), "GND"])
 s.frame(210, 165, 200, 85, "4-wire fan speed control and speed reading", "Fan PWM is off in version 1. Q4 limits a short to about 8mA. The tach input survives 12V.")
-nmos(s, 240, 190, "FAN_GATE", "FAN_PWM_OUT", "FAN_SENSE"); npn(s, 290, 190, "FAN_SENSE", "FAN_GATE", "GND")
+nmos(s, 240, 190, "FAN_GATE", "FAN_DRAIN", "FAN_SENSE"); s.column(358, 218, ["FAN_PWM_OUT", ("R", "R96", "47 1%", resistor("47 1%")), "FAN_DRAIN", smd("C", "C69", "330p 50V C0G"), "GND"]); npn(s, 290, 190, "FAN_SENSE", "FAN_GATE", "GND")
 s.column(225, 206, ["FAN_PWM", R("1k 1%"), "FAN_GATE", R("10k 1%"), "GND"]); s.column(260, 206, ["FAN_SENSE", R("82 1%"), "GND"])
 s.column(330, 184, ["+3V3", R("10k 1%"), "TACH_IN", R("47k 1%"), "TACH_CLAMP", R("1k 1%"), "TACH"]); s.column(300, 206, ["TACH", C("1n 50V C0G"), "GND"]); s.column(375, 184, ["+3V3", SIG(), "TACH_CLAMP", SIG(), "GND"])
 
@@ -232,7 +233,7 @@ for sh in D.sheets:
 EXTRAS = ((2, "for F1", "Clip for a 5x20mm fuse, on the board", "01110501Z", "Littelfuse"), (2, "for U11", "1x22 socket, 2.54mm", "PPTC221LFBN-RC", "Sullins"),)
 if __name__ == "__main__":
     D.write(OUT, "2026-12-31", "D-draft", [(25, 18, "HeaterMeter ESP32 daughter board", 5, True), (25, 28, "Draft for review. Nothing here has been built or tested. Written by tools/make_schematic.py; design notes are in ../README.md.", 2, False),
-        (25, 190, "Two steps: the board factory solders the few surface mount parts (USB-C input, three electronic fuses, two probe converters). Builders then solder the through-hole parts by hand.", 2.2, False),
+        (25, 190, "Two steps: the board factory solders the few surface mount parts (USB-C input, power converters, electronic fuses, probe converters, surge clamps). Builders then solder the through-hole parts by hand.", 2.2, False),
         (25, 200, "Rail names\nVBUS: USB-C connector\nVIN_RAW: the same after U12's switch. Can be 5V before 15V is agreed, or if the charger has no 15V\nVIN: after the main fuse\nV15: the same after slow-start switch Q1\n5V_RAW: 5V converter output, before its electronic fuse\n+5V: ESP32 board, screen and logic, about 4.7V after diode D5\n+3V3: made by the ESP32 board\n+3V3A: filtered 3.3V for the probes\nBLW_RAW: blower converter output, before its electronic fuse\nBLOWER+: RJ45 pin 5\nCABLE_GND: RJ45 ground pins, ahead of current sensing resistor R200", 1.8, False)])
     json.dump({k: sorted(map(list, v)) for k, v in D.want.items()}, open(sys.argv[1], "w"), indent=0) if len(sys.argv) > 1 else None
     groups = {}

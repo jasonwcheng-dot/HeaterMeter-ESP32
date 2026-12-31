@@ -25,7 +25,7 @@ Two ready-made parts remain: the ESP32 board and the thermocouple socket. An ear
 | USB-C input | GCT USB4085 jack (J1), TI TPS25730D (U12) | Asks the charger for 15V and up to 3A. Four resistor pairs set this, so it needs no programming. The jack carries power only. Firmware loads through the ESP32 board's own USB port |
 | Input protection | D1, D27, D28, F1 (5A), Q1 | Q1 turns on above about 10.6V, so a charger that only gives 5V or 9V never sees the large capacitors |
 | Input noise filter | L3, 10µH | Keeps the converters' switching noise off the supply wires |
-| 5V supply | TI TPS54331 (U1) | 5.2V before the fuse and diode, about 4.7V at the ESP32 board |
+| 5V supply | TI TPS54331 (U1) | 5.2V before the fuse and diode, about 4.7V at the ESP32 board. Starts once the 15V rail passes about 7V |
 | 5V electronic fuse | TI TPS25921A (U2) | Cuts off at about 6V, limits to 1.2A. D5 blocks power coming back from the ESP32 board |
 | Blower supply | TI TPS54331 (U3) | 4.8 to 11.4V, 1.5A. Stops when the 15V rail falls below about 9V, so a weak charger can't take the ESP32 board down with it |
 | Blower electronic fuse | TI TPS25921L (U4) | Cuts off at about 12.6V, limits to 1.7A, stays off until the firmware resets it |
@@ -158,7 +158,7 @@ The breadboard firmware doesn't do these yet. **Don't connect a blower until it 
 
 1. Send heartbeats from the control loop itself, at least every 0.1 seconds. Never use a timer or a PWM output for them. After a late heartbeat, turn both enables off before sending the next one, or the blower restarts at its old voltage.
 2. Start and restart the blower at its lowest voltage and ramp up. The fuse limits current about 15% lower while the blower is starting.
-3. Keep the blower setting between 4.9V and 11.2V. Below that the fuse may not turn on. Above it, a sudden stop can trip the fuse.
+3. Keep the blower setting between 5.1V and 11.2V. Below that the fuse may not turn on. Above it, a sudden stop can trip the fuse.
 4. After a blower fault, turn the enable off, set the lowest voltage, wait 2 seconds, retry a few times, then stay off until the user restarts it. Ignore both fault signals while their output is turned off.
 5. Stop the blower if the pit doesn't respond to full air, and warn that wet readings can't be trusted.
 6. Slow the blower if the 15V rail falls below 13V, which means the charger is too weak. The USB-C chip may cut the power at about 11.5V.
@@ -174,7 +174,7 @@ The breadboard firmware doesn't do these yet. **Don't connect a blower until it 
 
 1. Keep the thermocouple socket and RT1 together, at least 60mm from the converters, with no power current flowing under them.
 2. Keep U12, J1, D1 and C55 together at the board edge, with wide copper on the jack's power pins and U12's heat pads.
-3. Put C16, C64 and D6 right at U3, and C7, C59 and D4 right at U1, each in a small loop with short wide copper. Keep the feedback and COMP parts close to the chip and away from the coil. Put D8 and C23 right at U4's output.
+3. Put C16, C64 and D6 right at U3, and C7, C59 and D4 right at U1, each in a small loop with short wide copper. Give D4 and D6 about 5 square cm of copper each for their heat. Keep the feedback and COMP parts close to the chip and away from the coil. Put D8 and C23 right at U4's output.
 4. Hang the ESP32's antenna over the board edge, with no copper beneath it.
 5. Keep cable ground separate from board ground except at R200.
 6. Give U2, U4 and U7 wide copper at their pins, and U1 and U3 copper and holes under their heat pads.

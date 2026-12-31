@@ -141,13 +141,14 @@ for title, vin, vset, ib, i5, w in CASES:
 # A converter without its switching: TI's error amplifier (92uA/V), the parts on COMP, and 12A/V from COMP to the coil's current.
 # It can't sink current, and stops at 4.2A. weak: the amplifier at 75% strength
 def average(n, out, v, src, weak=False, ic=0):
-    return f"""Be{n} 0 cm{n} I = {92e-6 * (.75 if weak else 1)} * 0.8 * (1 - V({out}) / {v}) * (V(cm{n}) > 0.4 ? (V({out}) > {v}) : 1) * (V(cm{n}) < -0.01 ? (V({out}) < {v}) : 1)
+    rz, fb = ("180k", .0614) if n == 'b' else ("100k", 2 / 13)     # part on COMP, and the share of the output that reaches the feedback pin (blower: with C17 holding its node still)
+    return f"""Be{n} 0 cm{n} I = {92e-6 * (.75 if weak else 1)} * {fb} * ({v} - V({out})) * (V(cm{n}) > 0.4 ? (V({out}) > {v}) : 1) * (V(cm{n}) < -0.01 ? (V({out}) < {v}) : 1)
 Rce{n} cm{n} 0 8.7MEG
-Rcm{n} cm{n} cx{n} 100k
+Rcm{n} cm{n} cx{n} {rz}
 Ccm{n} cx{n} 0 10n IC={ic / 12}
 Ccp{n} cm{n} 0 220p IC={ic / 12}
 Bo{n} 0 {out} I = min(max(12 * V(cm{n}), 0), 4.2)
-Bi{n} {src} 0 I = min(max(12 * V(cm{n}), 0), 4.2) * V({out}) / 0.92 / max(V({src}), 5)
+Bi{n} {src} 0 I = min(max(12 * V(cm{n}), 0), 4.2) * V({out}) / 0.9 / max(V({src}), 5)
 """
 # slower ripple: blower commutation, Wi-Fi bursts, buzzer
 def slow(wifi, blower, aged):
@@ -200,7 +201,7 @@ for aged in (False, True):
         A("thermocouple input, as temperature error", pp(x["tfp"] - x["tfn"]) / 41e-6, "C", .3); return o
 
 # ---------------------------------------------------------------- start-up through Q1
-def conv(n, target, on=3.5, hyst=0.1):      # a converter that runs from 3.5V up (the blower's starts at 10V and stops at 9V): 8.8ms soft start (2uA into 22nF), 90% largest duty, 4.2A limit, 700uF at its output
+def conv(n, target, on=3.5, hyst=0.1):      # a converter that starts at 7V (the blower's at 9.7V) and stops 1V lower: 8.8ms soft start (2uA into 22nF), 90% largest duty, 4.2A limit, 700uF at its output
     goal = f"2.1 * (1 + tanh(8 * (min({target} * min(V(ss{n}) / 0.8, 1), 0.9 * V(v15) - 0.4) - V(o{n})) - 1)) * V(en{n})"
     return f"""S{n}e one en{n} v15 0 SWE{n}
 .model SWE{n} SW(RON=1k ROFF=1G VT={on - hyst / 2} VH={hyst / 2})
@@ -242,7 +243,7 @@ Q2 pull b 0 NBJT
 C6 v15 x 662u
 R6 x 0 22m
 R5 v15 0 7k
-{'Vone one 0 1' + chr(10) + conv(5, 5.2) + conv(6, vset, 10.0, 1.0) + f'BL5 o5 0 I = 0.35 * (1 + tanh(8 * (V(o5) - 4.4)))' + chr(10) + f'BL6 o6 0 I = {blower / 2} * (1 + tanh(8 * (V(o6) - 4.4))) * V(o6) / {vset}' if load else ''}
+{'Vone one 0 1' + chr(10) + conv(5, 5.2, 7.0, 1.0) + conv(6, vset, 9.7, 1.0) + f'BL5 o5 0 I = 0.35 * (1 + tanh(8 * (V(o5) - 4.4)))' + chr(10) + f'BL6 o6 0 I = {blower / 2} * (1 + tanh(8 * (V(o6) - 4.4))) * V(o6) / {vset}' if load else ''}
 .tran 10u {stop} 0 10u""", ["v(vi)", "v(v15)", "v(g)", "i(l0)", "v(qd)", *(["v(o5)", "v(o6)"] if load else [])])
 for v, t in ((15, "15V granted"), (21, "21V, charger faulty")):
     @job("start")
@@ -320,7 +321,7 @@ def f():
     r = run("V1 b 0 13.3\n" + CABLE.format(n="p7") + "R2 p7 tc 47k\nR4 v3 p7 10k\nD1 tc v3 DBAT\nD2 0 tc DBAT\nR3 tc g 1k\nC1 g 0 1n\nV3 v3 0 3.3\n.tran 5n 60u 0 5n", ["v(g)", "i(v3)"])
     o += [row("Pin 5 to pin 7 (tach)", "ESP32 pin, highest voltage", r["v(g)"].max(), "V", hi=3.6), row("Pin 5 to pin 7 (tach)", "current pushed into the 3.3V rail", r["i(v3)"][-1] * 1e3, "mA", hi=5)]
     r = run("V1 b 0 13.3\n" + CABLE.format(n="s") + "C1 s x 330u IC=4.8\nR9 x 0 0.043\nD1 fu s DSCH\nD2 0 s DTVS15\nR3 raw fu 0.09\nC3 raw y 660u IC=5.2\nR5 y 0 22m\nV5 z 0 5.2\nR6 z raw 0.05\n.tran 20n 400u 0 20n UIC", ["v(s)", "v(raw)", "i(l1)"])
-    o += [row("Pin 5 to pin 3 (servo power)", "5V converter output, highest voltage", r["v(raw)"].max(), "V", hi=5.6), row("Pin 5 to pin 3 (servo power)", "pin 3, highest voltage (diode D14 stands 60V)", r["v(s)"].max(), "V", hi=20)]
+    o += [row("Pin 5 to pin 3 (servo power)", "5V converter output, highest voltage", r["v(raw)"].max(), "V", hi=5.6), row("Pin 5 to pin 3 (servo power)", "pin 3, highest voltage (diode D14 stands 40V)", r["v(s)"].max(), "V", hi=20)]
     r = run("""C0 raw x 660u IC=11.5
 R0 x 0 22m
 S1 raw out q 0 SWO
@@ -353,7 +354,7 @@ def esd(net, vec, title, unit, hi, scale=1):
     """150pF/330 ohm gun plus 10pF hand capacitance. SMAJ16CA as an 18.9V clamp, 0.45 ohm, with 15nH of leads and track"""
     r = run(f"C1 h 0 150p IC=8000\nR1 h a 330\nL1 a j 0.8u\nC2 a2 0 10p IC=8000\nR2 a2 b 200\nL2 b j 60n\nLz j z 15n\nD1 0 z DESD\n.model DESD D(IS=1n RS=0.45 BV=18.9 IBV=1m CJO=500p)\n{net}\n.tran 20p 1u 0 50p UIC", ["v(j)", vec])
     return row("ESD 8kV contact", title, np.abs(r[vec]).max() * scale, unit, hi=hi)
-E_ = [("R3 j p 2.2k\nC3 p 0 100n IC=0", "v(p)", "probe jack or thermocouple: ADS1115 pin", "V", 3.6), ("R3 j c 47k\nD3 c v DBAT\nD4 0 c DBAT\nV3 v 0 3.3\nR4 c p 1k\nC3 p 0 1n IC=0", "v(p)", "tach: ESP32 pin", "V", 3.6), ("R3 j 0 1MEG", "v(j)", "the jack itself, for a few nanoseconds", "V", None)]
+E_ = [("R3 j d 47\nC3 d 0 330p IC=0", "v(d)", "4-wire fan speed output: Q3 drain", "V", 50 * .8), ("R3 j p 2.2k\nC3 p 0 100n IC=0", "v(p)", "probe jack or thermocouple: ADS1115 pin", "V", 3.6), ("R3 j c 47k\nD3 c v DBAT\nD4 0 c DBAT\nV3 v 0 3.3\nR4 c p 1k\nC3 p 0 1n IC=0", "v(p)", "tach: ESP32 pin", "V", 3.6), ("R3 j 0 1MEG", "v(j)", "the jack itself, for a few nanoseconds", "V", None)]
 for a in E_:
     @job("esd")
     def f(a=a): return [esd(*a)]
@@ -362,9 +363,9 @@ def f(): return [esd("R3 j c 1k\nD3 c v DBAT\nD4 0 c DBAT\nV3 v 0 5\nC9 c 0 1n I
 
 # ---------------------------------------------------------------- screen I2C edge speed through the level shifter
 for c in ("50p", "100p", "200p"):
-    @job("bus")
+    @job("bus")                          # BSS138: 27pF input, 13pF output, 6pF gate to drain
     def f(c=c):
-        r = run(f"M1 d g s s NM W=1 L=1\n.model NM NMOS(LEVEL=1 VTO=1.6 KP=0.25)\nVg g 0 3.3\nR1 g s 4.7k\nR2 v5 d 4.7k\nV5 v5 0 4.7\nC1 d 0 {c}\nC2 s 0 20p\nCg g s 140p\nS1 s 0 k 0 SM\n.model SM SW(RON=30 ROFF=1G VT=0.5 VH=0.1)\nVk k 0 PWL(0 1 10u 1 10.01u 0)\n.tran 5n 20u 0 5n", ["v(d)", "v(s)"]); o = []
+        r = run(f"M1 d g s s NM W=1 L=1\n.model NM NMOS(LEVEL=1 VTO=1.5 KP=0.25)\nVg g 0 3.3\nR1 g s 4.7k\nR2 v5 d 4.7k\nV5 v5 0 4.7\nC1 d 0 {c}\nC2 s 0 20p\nCg g s 21p\nCgd g d 6p\nCds d s 7p\nS1 s 0 k 0 SM\n.model SM SW(RON=30 ROFF=1G VT=0.5 VH=0.1)\nVk k 0 PWL(0 1 10u 1 10.01u 0)\n.tran 5n 20u 0 5n", ["v(d)", "v(s)"]); o = []
         for v, top, n in (("v(d)", 4.7, "screen side"), ("v(s)", 3.3, "ESP32 side")):
             t, x = r["t"], r[v]; o.append(row("Screen bus rise time", f"{n}, {c}F of cable, 100kHz bus", (t[np.argmax((x > .7 * top) & (t > 10e-6))] - t[np.argmax((x > .3 * top) & (t > 10e-6))]) * 1e9, "ns", hi=1000))
         return o + [row("Screen bus low level", f"screen side, {c}F of cable", r["v(d)"][r["t"] < 9e-6][-1], "V", hi=.8)]
