@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Writes hm.pretty: the footprints KiCad's own library doesn't have. Run: python3 make_footprints.py
 Sources, all in mm:
- SJ1-2503A: Digi-Key's KiCad library (digikey-footprints). It shares the MJ1-2503A's peg, tip and rear holes and adds a front one.
- MJ1-2503A and PCC-SMP: Bryan Mayland's HeaterMeter v4.3.5 library (eagle/Base/HeaterMeterPI.pretty). PCC-SMP also compared with Digi-Key's.
+ MJ1-2502: the recommended layout in Same Sky's datasheet, 2024-09-12.
+ SRP1038A: the recommended layout in Bourns' datasheet.
+ PCC-SMP: Bryan Mayland's HeaterMeter v4.3.5 library (eagle/Base/HeaterMeterPI.pretty), compared with Digi-Key's.
  ESP32-S3-DevKitC-1: Espressif's KiCad library: two rows of 22 pins, 22.86 apart. Pads 23-44 here follow header J3 from the antenna end."""
 import os
 from schlib import uid
@@ -21,11 +22,16 @@ class F:
         t = lambda k, v, y, l: f'(property "{k}" "{v}" (at 0 {y} 0) (layer "{l}") {s.u()} (effects (font (size 0.8 0.8) (thickness 0.12))))'
         open(f"{OUT}/{s.name}.kicad_mod", "w").write(f'(footprint "{s.name}" (version 20241229) (generator "make_footprints.py") (layer "F.Cu") (descr "{s.descr}") (attr {s.attr})\n' + "\n".join([t("Reference", "REF**", ry, "F.SilkS"), t("Value", s.name, vy, "F.Fab")] + s.o) + "\n)\n")
 
-f = F("SameSky_SJ1_MJ1-2503A", "2.5mm jack Same Sky SJ1-2503A (stereo) or MJ1-2503A (mono) in the same holes. Pad 1 sleeve, 2 tip, 3 not used. The rear pad 1 is the MJ1 sleeve and the SJ1 ring, which a mono plug also grounds; the front pad 1 is the SJ1 sleeve. Peg hole at the centre. Board edge at y=3.6", "through_hole")
-f.hole(1, 0, -4.5, 2.5, 1.8, 1.5, .8); f.hole(1, 0, 2.4, 2.5, 1.5, 1.5, .8); f.hole(2, 1.85, -2.5, 1.8, 2.5, .8, 1.5); f.hole(3, -1.85, -2.5, 1.8, 2.5, .8, 1.5)
-f.o.append(f'(pad "" np_thru_hole circle (at 0 0) (size 1.2 1.2) (drill 1.2) (layers "*.Cu" "*.Mask") {f.u()})')
-f.poly([(-2.62, -.9), (-2.62, 3)], "F.SilkS"); f.poly([(2.62, -.9), (2.62, 3)], "F.SilkS"); f.box(-2.5, -4.3, 2.5, 3.5, "F.Fab", .1); f.box(-2.5, 3.5, 2.5, 6.5, "F.Fab", .1); f.box(-3.1, -5.7, 3.1, 3.6, "F.CrtYd", .05)
-f.save(-6.6, 1)
+f = F("SameSky_MJ1-2502", "2.5mm mono jack Same Sky MJ1-2502 with a threaded M4x0.5 neck and nut that clamp to the case wall. Pad 1 sleeve, 2 tip, 3 tip switch, not used. Board edge at y=5.3, body front at y=5.5, case wall from y=5.95", "through_hole")
+for n, y in ((1, 4.3), (2, 0), (3, -5.2)): f.hole(n, 0, y, 3.3, 1.4 if n == 1 else 1.7, 2.5, .8)
+f.poly([(-3.62, -7.02), (-3.62, 5.1)], "F.SilkS"); f.poly([(3.62, -7.02), (3.62, 5.1)], "F.SilkS"); f.poly([(-3.62, -7.02), (3.62, -7.02)], "F.SilkS"); f.box(-3.5, -6.9, 3.5, 5.5, "F.Fab", .1); f.box(-2, 5.5, 2, 9.1, "F.Fab", .1); f.box(-3.8, -7.2, 3.8, 5.6, "F.CrtYd", .05)
+f.save(-8, 2)
+
+f = F("Bourns_SRP1038A", "Shielded coil, Bourns SRP1038A, 11 x 10 x 4mm", "smd")
+f.smd(1, -4.75, 0, 4.1, 3.5, r=.05); f.smd(2, 4.75, 0, 4.1, 3.5, r=.05)
+for y in (-5.2, 5.2): f.poly([(-5.7, y), (5.7, y)], "F.SilkS")
+f.box(-5.5, -5, 5.5, 5, "F.Fab", .1); f.box(-7.05, -5.5, 7.05, 5.5, "F.CrtYd", .05)
+f.save(-6.6, 6.6)
 
 f = F("Omega_PCC-SMP", "Miniature thermocouple socket, Omega PCC-SMP. Pad 1 yellow +, pad 2 red -. The two front posts are mounting only. Board edge at y=-15.24, as on the v4.3", "through_hole")
 f.hole(1, -6.858, 0, 2, 2.7, 1, 1.7); f.hole(2, 6.858, 0, 2, 2.7, 1, 1.7); f.hole("", -7.874, -13.462, 2, 2.7, 1, 1.7); f.hole("", 7.874, -13.462, 2, 2.7, 1, 1.7)

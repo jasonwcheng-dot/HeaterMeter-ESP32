@@ -34,52 +34,52 @@ jobs = []                                 # every entry is one simulation that r
 def job(g): return lambda f: jobs.append((g, f)) or f
 
 # ---------------------------------------------------------------- ripple
-# The ADS1115 samples at about 250kHz, the same as the converters switch at (225 to 280kHz). Its digital filter does not
+# The ADS1115 samples at about 250kHz. The converters switch at 456 to 684kHz, which includes twice that. Its digital filter does not
 # reject ripple there: it can fold down to a slow error. So ripple at its pins is counted in full as a reading error.
 LSB = 125e-6                              # converter step on the +/-4.096V range used for thermistors
 def cap(n, a, c, e, l, ic): return f"C{n} {a} {n}x {c} IC={ic}\nRc{n} {n}x {n}y {e}\nLc{n} {n}y 0 {l}\n"
-def buck(n, vin, sw, out, d, f, L, iout, ph):
+def buck(n, vin, sw, out, d, f, L, iout, ph, rds):
     T = 1 / f
-    return f"""Vg{n} g{n} 0 PULSE(0 1 {ph * T} 200n 200n {d * T - 200e-9} {T})
-B{n}s {vin} {sw} I = (V({vin}) - V({sw})) * (1e-6 + 5 * 0.5 * (1 + tanh(12 * (V(g{n}) - 0.5))))
+    return f"""Vg{n} g{n} 0 PULSE(0 1 {ph * T} 100n 100n {d * T - 100e-9} {T})   ; gives edges of 6 to 9ns
+B{n}s {vin} {sw} I = (V({vin}) - V({sw})) * (1e-6 + {1 / rds} * 0.5 * (1 + tanh(12 * (V(g{n}) - 0.5))))
 D{n} 0 {sw} DSCH
 Cs{n} {sw} s{n}x 220p
 Rs{n} s{n}x 0 5
 L{n}m {sw} {n}m {L} IC={iout}
-R{n}m {n}m {out} 0.014
+R{n}m {n}m {out} 0.028
 Cw{n} {sw} {out} 20p
 """
 def switching(vin, vset, iblow, i5, worst):
     """Both converters switching, everything they feed, at one steady load. worst: cold and aged capacitors, small inductor"""
     # R98 stands for the cable's own losses, which damp its inductance
-    k, e, L = (.6, 4, "26.4u") if worst else (1, 1, "33u"); F = 225e3 if worst else 260e3
-    bulk = lambda n, a, ic: cap(n, a, 330e-6 * k, .043 * e, "12n", ic); cer = lambda n, a, ic, c=1e-6: cap(n, a, c * (.6 if worst else .85), .01, "5n", ic)
-    v5 = 5.23; rail = v5 - .09 * i5 - .38; d5, db = (v5 + .45 + .02 * i5) / (vin - .2 * i5 + .43), (vset + .45 + .02 * iblow) / (vin - .2 * iblow + .43)
+    k, e, L = (.6, 4, "8u") if worst else (1, 1, "10u"); F = 456e3 if worst else 570e3; rds = .15 if worst else .08
+    bulk = lambda n, a, ic: cap(n, a, 330e-6 * k, .043 * e, "12n", ic); cer = lambda n, a, ic, c=1e-6: cap(n, a, c * (.6 if worst else .85), .01, "5n", ic); big = lambda n, a, ic, c: cap(n, a, 2 * c * (.35 if worst else .55), .003, "1n", ic)   # the 10u and 22u ceramics in pairs. They lose about half their value at working voltage
+    v5 = 5.2; rail = v5 - .09 * i5 - .38; d5, db = (v5 + .4 + .03 * i5) / (vin - rds * i5 + .4), (vset + .4 + .03 * iblow) / (vin - rds * iblow + .4)
     icb = 0; deck = f"""V0 s 0 {vin}
 R0 s a 0.12
 L0 a jin 0.8u IC={iblow * db + i5 * d5}
 {cer(55, 'jin', vin, 4.7e-6)}R98 a jin 20
 Rpp jin vi 0.045
 {cap(48, 'vi', 68e-6 * k, .13 * e, '8n', vin)}{cer(1, 'vi', vin)}Rq vi qd 0.03
-L3 qd l3x {7e-6 if worst else 10e-6} IC={iblow * db + i5 * d5}
-R93b l3x v15 0.02
+L3 qd l3x {8e-6 if worst else 10e-6} IC={iblow * db + i5 * d5}
+R93b l3x v15 0.028
 C93 qd c93 20p
 R93c c93 v15 20
 R93a qd v15 2k
-{bulk(6, 'v15', vin)}{cer(7, 'v15', vin)}{bulk(15, 'v15', vin)}{cer(16, 'v15', vin)}
-{buck('5', 'v15', 'sw5', 'raw5', d5, F, L, i5, 0)}{buck('b', 'v15', 'swb', 'rawb', db, F * 1.04, L, iblow, .37)}
-{bulk(8, 'raw5', v5)}{bulk(9, 'raw5', v5)}{cer(10, 'raw5', v5)}
-{bulk(18, 'rawb', vset)}{bulk(19, 'rawb', vset)}{cer(20, 'rawb', vset)}
-R8 raw5 fb5 3.32k
-R9 fb5 0 1k
-C98 fb5 0 5p IC=1.21
+{bulk(6, 'v15', vin)}{big(7, 'v15', vin, 10e-6)}{bulk(15, 'v15', vin)}{big(16, 'v15', vin, 10e-6)}
+{buck('5', 'v15', 'sw5', 'raw5', d5, F, L, i5, 0, rds)}{buck('b', 'v15', 'swb', 'rawb', db, F * 1.04, L, iblow, .37, rds)}
+{bulk(8, 'raw5', v5)}{bulk(9, 'raw5', v5)}{big(10, 'raw5', v5, 22e-6)}
+{bulk(18, 'rawb', vset)}{bulk(19, 'rawb', vset)}{big(20, 'rawb', vset, 22e-6)}
+R8 raw5 fb5 11k
+R9 fb5 0 2k
+C98 fb5 0 5p IC=0.8
 R15 rawb fbb 10k
-R16 fbb 0 1.54k
+R16 fbb 0 887
 R18 fbb vf 2.49k
 R17 vf vset 2.49k
 Vset vset 0 PULSE(0 3.3 0 20n 20n 25u 50u)
-C17 vf 0 1u IC={.5 * (1.21 + 1.65)}
-C99 fbb 0 5p IC=1.21
+C17 vf 0 1u IC={.5 * (.8 + 1.65)}
+C99 fbb 0 5p IC=0.8
 Rf raw5 fused 0.09
 D55 fused p5 DSCH
 {bulk(12, 'p5', rail)}{cer(13, 'p5', rail)}I5 p5 0 {i5}
@@ -125,8 +125,9 @@ C4 vs 0 100n IC={vin * 10 / 72}
 .tran 50n 5m 3.8m {{STEP}} UIC"""
     r = run(deck, [f"v({n})" for n in "jin vi v15 raw5 fb5 fused p5 v33 va pit tfp tfn cj rawb fbb vf blow cs ov vs".split()]); return {k[2:-1] if k != "t" else k: v for k, v in r.items()}
 def band(t, x, lo=1e5):                    # the part of the ripple at and above the switching frequency
-    n = 2 ** 16; tt = np.linspace(t[0], t[-1], n); f = np.fft.rfft((lambda y: y - np.poly1d(np.polyfit(tt, y, 2))(tt))(np.interp(tt, t, x)) * np.hanning(n)); q = np.fft.rfftfreq(n, tt[1] - tt[0]); f[(q < lo) | (q > 2e7)] = 0; y = np.fft.irfft(f)[n // 4:3 * n // 4]; return pp(y)
-CASES = [("15V in, 11.5V 1.5A blower", 15, 11.5, 1.5, .5, False), ("same, cold and aged parts", 15, 11.5, 1.5, .5, True), ("7.5V 1.2A blower, cold and aged", 15, 7.5, 1.2, .5, True), ("servo stalled, cold and aged", 15, 7.5, 1.2, 1.7, True)]
+    n = 2 ** 16; e = np.linspace(t[0], t[-1], n + 1); tt = (e[1:] + e[:-1]) / 2; area = np.concatenate(([0], np.cumsum((x[1:] + x[:-1]) / 2 * np.diff(t)))); x = np.diff(np.interp(e, t, area)) / np.diff(e)   # the mean over each 18ns step, so nanosecond spikes aren't hit or missed by chance
+    f = np.fft.rfft((lambda y: y - np.poly1d(np.polyfit(tt, y, 2))(tt))(x) * np.hanning(n)); q = np.fft.rfftfreq(n, tt[1] - tt[0]); f[(q < lo) | (q > 2e7)] = 0; y = np.fft.irfft(f)[n // 4:3 * n // 4]; return pp(y)
+CASES = [("15V in, 11.4V 1.5A blower", 15, 11.4, 1.5, .5, False), ("same, cold and aged parts", 15, 11.4, 1.5, .5, True), ("7.5V 1.2A blower, cold and aged", 15, 7.5, 1.2, .5, True), ("servo stalled, cold and aged", 15, 7.5, 1.2, 1.7, True)]
 for title, vin, vset, ib, i5, w in CASES:
     @job("ripple")
     def f(title=title, vin=vin, vset=vset, ib=ib, i5=i5, w=w):
@@ -137,22 +138,32 @@ for title, vin, vset, ib, i5, w in CASES:
         A("+5V", b("p5"), "mVpp", 100); A("+3V3 at the ESP32", b("v33"), "mVpp", 20); A("+3V3A, probe supply", b("va"), "mVpp", 5)
         A("probe input, as temperature error at 110C", b("pit") / 1e3 / LSB * .02, "C", .1); A("thermocouple input, as temperature error", band(x["t"], x["tfp"] - x["tfn"]) / 41e-6, "C", .3)
         A("socket temperature input, as error", b("cj") / 26, "C", .1); A("blower current reading, as error", b("cs") / 50 * 1e3, "mA", 20); A("15V reading, as error", b("vs") * 7.2, "mV", 100); return o
-# slower ripple: blower commutation, Wi-Fi bursts, buzzer. Converters replaced by a 5kHz bandwidth stand-in (assumed)
+# A converter without its switching: TI's error amplifier (92uA/V), the parts on COMP, and 12A/V from COMP to the coil's current.
+# It can't sink current, and stops at 4.2A. weak: the amplifier at 75% strength
+def average(n, out, v, src, weak=False, ic=0):
+    return f"""Be{n} 0 cm{n} I = {92e-6 * (.75 if weak else 1)} * 0.8 * (1 - V({out}) / {v}) * (V(cm{n}) > 0.4 ? (V({out}) > {v}) : 1) * (V(cm{n}) < -0.01 ? (V({out}) < {v}) : 1)
+Rce{n} cm{n} 0 8.7MEG
+Rcm{n} cm{n} cx{n} 100k
+Ccm{n} cx{n} 0 10n IC={ic / 12}
+Ccp{n} cm{n} 0 220p IC={ic / 12}
+Bo{n} 0 {out} I = min(max(12 * V(cm{n}), 0), 4.2)
+Bi{n} {src} 0 I = min(max(12 * V(cm{n}), 0), 4.2) * V({out}) / 0.92 / max(V({src}), 5)
+"""
+# slower ripple: blower commutation, Wi-Fi bursts, buzzer
 def slow(wifi, blower, aged):
-    k, e = (.6, 4) if aged else (1, 1); bulk = lambda n, a, ic: cap(n, a, 330e-6 * k, .043 * e, "12n", ic); g = 2 * np.pi * 5e3 * 660e-6 * k
-    reg = lambda n, out, v, src: f"B{n} {out} 0 I = -min(max({g} * ({v} - V({out})), 0), 3.6)\nB{n}i {src} 0 I = min(max({g} * ({v} - V({out})), 0), 3.6) * {v} / 0.88 / max(V({src}), 5)\n"
+    k, e = (.6, 4) if aged else (1, 1); bulk = lambda n, a, ic: cap(n, a, 330e-6 * k, .043 * e, "12n", ic)
     r = run(f"""V0 s 0 15
 R0 s a 0.15
 L0 a v15 0.8u IC=1.3
 Cq1 v15 0 1u IC=14.8
-Cq2 raw5 0 1u IC=5.2
-Cq3 rawb 0 1u IC=7.45
+Cq2 raw5 0 24u IC=5.2
+Cq3 rawb 0 20u IC=7.45
 Cq4 p5 0 1u IC=4.75
 Cq5 blow 0 1u IC=7.4
 Rq1 v15 0 10k
 {bulk(6, 'v15', 14.7)}{bulk(15, 'v15', 14.7)}
-{reg('5', 'raw5', 5.23, 'v15')}{bulk(8, 'raw5', 5.2)}{bulk(9, 'raw5', 5.2)}
-{reg('b', 'rawb', 7.5, 'v15')}{bulk(18, 'rawb', 7.45)}{bulk(19, 'rawb', 7.45)}
+{average('5', 'raw5', 5.2, 'v15', aged, .3)}{bulk(8, 'raw5', 5.2)}{bulk(9, 'raw5', 5.2)}
+{average('b', 'rawb', 7.5, 'v15', aged, blower)}{bulk(18, 'rawb', 7.45)}{bulk(19, 'rawb', 7.45)}
 Rf raw5 fused 0.09
 D55 fused p5 DSCH
 {bulk(12, 'p5', 4.75)}
@@ -189,10 +200,17 @@ for aged in (False, True):
         A("thermocouple input, as temperature error", pp(x["tfp"] - x["tfn"]) / 41e-6, "C", .3); return o
 
 # ---------------------------------------------------------------- start-up through Q1
-def conv(n, target):      # a converter without soft start charging its two output capacitors, 4.2A switch limit
-    return f"""B{n}i 0 o{n} I = 2.1 * (1 + tanh(8 * (min({target}, 0.91 * V(v15) - 0.5) - V(o{n})))) * 0.5 * (1 + tanh(4 * (V(v15) - 6.5)))
-B{n}l v15 0 I = 2.1 * (1 + tanh(8 * (min({target}, 0.91 * V(v15) - 0.5) - V(o{n})))) * 0.5 * (1 + tanh(4 * (V(v15) - 6.5))) * (V(o{n}) + 0.5) / max(V(v15), 3)
-C{n}o o{n} 0 660u IC=0
+def conv(n, target, on=3.5, hyst=0.1):      # a converter that runs from 3.5V up (the blower's starts at 10V and stops at 9V): 8.8ms soft start (2uA into 22nF), 90% largest duty, 4.2A limit, 700uF at its output
+    goal = f"2.1 * (1 + tanh(8 * (min({target} * min(V(ss{n}) / 0.8, 1), 0.9 * V(v15) - 0.4) - V(o{n})) - 1)) * V(en{n})"
+    return f"""S{n}e one en{n} v15 0 SWE{n}
+.model SWE{n} SW(RON=1k ROFF=1G VT={on - hyst / 2} VH={hyst / 2})
+R{n}e en{n} 0 1MEG
+C{n}e en{n} 0 10n IC=0
+B{n}s 0 ss{n} I = V(en{n}) > 0.5 ? (V(ss{n}) < 1 ? 2u : 0) : V(ss{n}) / -2k
+C{n}s ss{n} 0 22n IC=0
+B{n}i 0 o{n} I = {goal}
+B{n}l v15 0 I = {goal} * (V(o{n}) + 0.4) / max(V(v15), 3)
+C{n}o o{n} 0 700u IC=0
 """
 def q1(v, tr="2m", load=True, stop="80m", limit=None, blower=0, vset=9.07):
     return run(f"""V0 s 0 PWL(0 0 1m 0 {tr} {v})
@@ -224,7 +242,7 @@ Q2 pull b 0 NBJT
 C6 v15 x 662u
 R6 x 0 22m
 R5 v15 0 7k
-{conv(5, 5.23) + conv(6, vset) + f'BL5 o5 0 I = 0.35 * (1 + tanh(8 * (V(o5) - 4.4)))' + chr(10) + f'BL6 o6 0 I = {blower / 2} * (1 + tanh(8 * (V(o6) - 4.4))) * V(o6) / {vset}' if load else ''}
+{'Vone one 0 1' + chr(10) + conv(5, 5.2) + conv(6, vset, 10.0, 1.0) + f'BL5 o5 0 I = 0.35 * (1 + tanh(8 * (V(o5) - 4.4)))' + chr(10) + f'BL6 o6 0 I = {blower / 2} * (1 + tanh(8 * (V(o6) - 4.4))) * V(o6) / {vset}' if load else ''}
 .tran 10u {stop} 0 10u""", ["v(vi)", "v(v15)", "v(g)", "i(l0)", "v(qd)", *(["v(o5)", "v(o6)"] if load else [])])
 for v, t in ((15, "15V granted"), (21, "21V, charger faulty")):
     @job("start")
@@ -242,22 +260,18 @@ for v, lim in ((12, 1.0), (15, 1.0), (15, 1.25)):
 
 # ---------------------------------------------------------------- load steps: does switching a blower trip its fuse?
 for aged in (False, True):
-    for fc in (3e3, 10e3):
+    for weak in (False, True):
         @job("steps")
-        def f(aged=aged, fc=fc):
-            k, e = (.6, 4) if aged else (1, 1); g = 2 * np.pi * fc * 660e-6 * k
-            r = run(f"""B1 raw 0 I = -V(il)
-Bil 0 il0 V = min(max({g} * (11.5 - V(raw)), 0), 3.6)
-E1 ix 0 VALUE = {{min(max({g} * (11.5 - V(raw)), 0), 3.6)}}
-Rl ix il 1k
-Cl il 0 15n
-C8 raw y {660e-6 * k} IC=11.5
+        def f(aged=aged, weak=weak):
+            k, e = (.6, 4) if aged else (1, 1)
+            r = run(f"""V0 vin 0 15
+{average('b', 'raw', 11.43, 'vin', weak)}C8 raw y {660e-6 * k} IC=11.43
 Ry y 0 {.0215 * e}
-C9 raw 0 1u IC=11.5
+C9 raw 0 20u IC=11.43
 R9 raw 0 4.7k
 I1 raw 0 PWL(0 0 2m 0 2.02m 1.7 8m 1.7 8.005m 0)
 .tran 2u 14m 0 2u UIC""", ["v(raw)"])
-            v = r["v(raw)"]; before = v[r["t"] < 8e-3][-1]; return [row("Blower load step", f"1.7A on and off, {fc / 1e3:.0f}kHz bandwidth, {'aged' if aged else 'new'}: rise", (v[r["t"] > 8e-3].max() - before) * 1e3, "mV", hi=300), row("Blower load step", f"1.7A on and off, {fc / 1e3:.0f}kHz bandwidth, {'aged' if aged else 'new'}: dip", (11.5 - v[r['t'] > 1.9e-3].min()) * 1e3, "mV", hi=600)]
+            v = r["v(raw)"]; before = v[r["t"] < 8e-3][-1]; return [row("Blower load step", f"1.7A on and off, {'aged' if aged else 'new'} capacitors, {'weak' if weak else 'normal'} amplifier: rise", (v[r["t"] > 8e-3].max() - before) * 1e3, "mV", hi=300), row("Blower load step", f"1.7A on and off, {'aged' if aged else 'new'} capacitors, {'weak' if weak else 'normal'} amplifier: dip", (11.43 - v[r['t'] > 1.9e-3].min()) * 1e3, "mV", hi=600)]
 
 # ---------------------------------------------------------------- converter switch fails short
 def short(vs, start, load, trip, L, bulk, esr, off, out, ro=.09):
@@ -268,7 +282,7 @@ L0 s1 vi 0.8u IC={load * start / vs}
 Cb vi y1 660u IC={vs}
 Rb y1 0 22m
 Rh vi a 0.17
-B1 a raw I = V(x) + 0.17 * V(x)^3 / 6.9^2
+B1 a raw I = V(x) + 0.08 * V(x)^3 / 12^2
 B2 0 x I = V(a, raw) / {L}
 Cx x 0 1 IC={load}
 C1 raw y2 {bulk} IC={start}
@@ -287,11 +301,11 @@ Rt d2 0 50
 S1 raw out d2 0 SWF
 .model SWF SW(RON=100MEG ROFF={ro} VT=0.5 VH=0.1)
 .tran 0.1u 3m 0 0.1u UIC""", ["v(out)", "v(raw)"]); return r["v(out)"].max(), r["v(raw)"].max()
-for name, starts, loads, trip, out, lo_ in (("blower", (4.9, 8, 11.86), (0, 1.5), 12.995, "1u", 13.5), ("5V", (5.0, 5.47), (.2, 2.3), 6.277, "330u", 6.6)):
+for name, starts, loads, trip, out, lo_ in (("blower", (4.8, 8, 11.85), (0, 1.5), 12.995, "1u", 13.5), ("5V", (5.0, 5.47), (.2, 2.3), 6.277, "330u", 6.6)):
     for off in (8e-6, 16e-6):
         @job("faults")
         def f(name=name, starts=starts, loads=loads, trip=trip, out=out, lo_=lo_, off=off):
-            a = [short(15.75, s, i, trip, 33e-6 * k, b, e, off, out) for s in starts for i in loads for k in (.8, 1.2) for b, e in ((400e-6, .04), (660e-6, .0215))]; t = f"{name} converter, fuse opens in {off * 1e6:.0f}us"
+            a = [short(15.75, s, i, trip, 10e-6 * k, b, e, off, out) for s in starts for i in loads for k in (.8, 1.2) for b, e in ((400e-6, .04), (660e-6, .0215))]; t = f"{name} converter, fuse opens in {off * 1e6:.0f}us"
             return [row("Converter switch shorted", t + ": highest voltage after the fuse", max(x[0] for x in a), "V", hi=lo_ if off < 1e-5 else None), row("Converter switch shorted", t + ": highest voltage before the fuse", max(x[1] for x in a), "V", hi=20 if off < 1e-5 else None)]
 
 # ---------------------------------------------------------------- shorted damper cables. 12V arrives through 2m of cable
@@ -336,7 +350,7 @@ Vk k 0 PWL(0 0 1u 0 1.05u 1)
 
 # ---------------------------------------------------------------- 8kV contact ESD (IEC 61000-4-2 network)
 def esd(net, vec, title, unit, hi, scale=1):
-    """150pF/330 ohm gun plus 10pF hand capacitance. P4KE18CA as an 18.9V clamp, 0.45 ohm, with 15nH of leads and track"""
+    """150pF/330 ohm gun plus 10pF hand capacitance. SMAJ16CA as an 18.9V clamp, 0.45 ohm, with 15nH of leads and track"""
     r = run(f"C1 h 0 150p IC=8000\nR1 h a 330\nL1 a j 0.8u\nC2 a2 0 10p IC=8000\nR2 a2 b 200\nL2 b j 60n\nLz j z 15n\nD1 0 z DESD\n.model DESD D(IS=1n RS=0.45 BV=18.9 IBV=1m CJO=500p)\n{net}\n.tran 20p 1u 0 50p UIC", ["v(j)", vec])
     return row("ESD 8kV contact", title, np.abs(r[vec]).max() * scale, unit, hi=hi)
 E_ = [("R3 j p 2.2k\nC3 p 0 100n IC=0", "v(p)", "probe jack or thermocouple: ADS1115 pin", "V", 3.6), ("R3 j c 47k\nD3 c v DBAT\nD4 0 c DBAT\nV3 v 0 3.3\nR4 c p 1k\nC3 p 0 1n IC=0", "v(p)", "tach: ESP32 pin", "V", 3.6), ("R3 j 0 1MEG", "v(j)", "the jack itself, for a few nanoseconds", "V", None)]

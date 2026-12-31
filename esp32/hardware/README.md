@@ -13,8 +13,8 @@ The ESP32-S3-DevKitC-1 plugs into this board. The board holds the probe jacks, t
 
 The factory fits the small surface-mount parts. Builders solder everything else, and all of that is through-hole.
 
-- **Factory:** the USB-C jack and its 15V request circuit, the two probe converters and the three electronic fuses, with the small parts next to them. The smallest is 0603 (1.6 x 0.8mm).
-- **Builder:** the other connectors, both power converters and every other part. The "Soldered by" column of the [parts list](kicad/bom.csv) says which is which, with JLCPCB's part numbers for the factory's share.
+- **Factory:** the USB-C jack and its 15V request circuit, both power converters, the two probe converters, the three electronic fuses, the surge clamps and the small transistors, with the small parts next to them. The smallest is 0603 (1.6 x 0.8mm).
+- **Builder:** the other connectors, the large capacitors, the logic chips and every other part. The "Soldered by" column of the [parts list](kicad/bom.csv) says which is which. It gives JLCPCB's part numbers for the factory's share, and the exact number to use at Digi-Key, Mouser or a US assembler.
 
 Two ready-made parts remain: the ESP32 board and the thermocouple socket. An earlier all-surface-mount version is in the Git history at commit `4e1ca78`.
 
@@ -22,19 +22,19 @@ Two ready-made parts remain: the ESP32 board and the thermocouple socket. An ear
 
 | Block | Part | Notes |
 | --- | --- | --- |
-| USB-C input | USB4105 jack (J1), TI TPS25730D (U12) | Asks the charger for 15V and up to 3A. Four resistor pairs set this, so it needs no programming. The jack carries power only. Firmware loads through the ESP32 board's own USB port |
+| USB-C input | GCT USB4085 jack (J1), TI TPS25730D (U12) | Asks the charger for 15V and up to 3A. Four resistor pairs set this, so it needs no programming. The jack carries power only. Firmware loads through the ESP32 board's own USB port |
 | Input protection | D1, D27, D28, F1 (5A), Q1 | Q1 turns on above about 10.6V, so a charger that only gives 5V or 9V never sees the large capacitors |
 | Input noise filter | L3, 10µH | Keeps the converters' switching noise off the supply wires |
-| 5V supply | TI LM2676T-ADJ (U1) | 5.2V before the fuse and diode, about 4.7V at the ESP32 board. Needs its clip-on heatsink |
+| 5V supply | TI TPS54331 (U1) | 5.2V before the fuse and diode, about 4.7V at the ESP32 board |
 | 5V electronic fuse | TI TPS25921A (U2) | Cuts off at about 6V, limits to 1.2A. D5 blocks power coming back from the ESP32 board |
-| Blower supply | TI LM2676T-ADJ (U3) | 4.9 to 11.5V, 1.5A. Needs its clip-on heatsink |
+| Blower supply | TI TPS54331 (U3) | 4.8 to 11.4V, 1.5A. Stops when the 15V rail falls below about 9V, so a weak charger can't take the ESP32 board down with it |
 | Blower electronic fuse | TI TPS25921L (U4) | Cuts off at about 12.6V, limits to 1.7A, stays off until the firmware resets it |
 | Servo electronic fuse | TI TPS25921L (U7) | Limits to 1A. D14 blocks 12V coming back from the cable |
 | Watchdog | CD74HC123E, SN74HC08N | Turns the blower and servo off if the firmware stops |
 | Thermocouple | Second ADS1115 (U10), RT1 | Read directly, without an amplifier. RT1 measures the socket's own temperature |
 | Analog inputs | 2 x TI ADS1115 (U9, U10) | Eight inputs, listed below |
 | Panel power | F2, 0.5A resettable fuse | Screen and buzzer |
-| ESD protection | P4KE18CA, P6KE15A, BAT85 | At every connector that leaves the case |
+| ESD protection | SMAJ16CA, SMBJ13A, BAT85 | At every connector that leaves the case |
 
 The AD8495 thermocouple amplifier of the v4.3 was dropped because every version was out of stock until at least February 2027.
 
@@ -44,19 +44,23 @@ The AD8495 thermocouple amplifier of the v4.3 was dropped because every version 
 - The ESP32-S3-DevKitC-1-N16R8 was out of stock at Mouser until late February 2027. The N32R16V version fits the same sockets and pins, but needs its own firmware build.
 - The Omega thermocouple socket comes in packs of five. SparkFun sells single ones (PRT-13612).
 - **Thin factory stock:** LCSC, JLCPCB's parts supplier, listed only a few hundred TPS25921L and TPS25730D, and its TVS2200 page read out of stock. Digi-Key had the TVS2200. JLCPCB can also order parts from outside distributors, which adds two to four weeks. Check all three before ordering.
-- **About $135 each for five units, or $120 each for ten** (estimate, within about 15%). That covers every part on the board including the ESP32 board and thermocouple socket, the bare board, and JLCPCB's assembly fees and factory parts. It leaves out the front panel, case, charger, shipping, tax and duty.
-- JLCPCB's assembly fee is mostly fixed, about $50 to $60 an order, so it falls from about $10 a unit at five to $6 at ten.
-- Automotive or enhanced grades are used where a stocked through-hole part exists: the 1µF and 4.7µF ceramic capacitors and F2 are AEC-Q200. We found no TI enhanced (-EP) part in a through-hole package.
+- **About $110 each for five units, or $95 each for ten** (estimate, within about 15%). That covers every part on the board including the ESP32 board and thermocouple socket, the bare board, and JLCPCB's assembly fees and factory parts. It leaves out the front panel, case, charger, shipping, tax and duty.
+- JLCPCB's assembly fee is mostly fixed, about $75 to $85 an order, so it falls from about $16 a unit at five to $9 at ten.
+- Automotive grades are used where a stocked part cost about the same: the coils (L1 to L3), the builder's 1µF and 4.7µF ceramic capacitors, and F2 are AEC-Q200.
 
 ## Connectors
 
+The jacks are chosen to take cable pulls through soldered legs or the case, not through their contacts.
+
 | Connector | Type |
 | --- | --- |
-| Power | USB-C. The charger must offer 15V at 2A or more. One without 15V leaves the unit off. One with 15V below 2A may start it, but can shut off under load. There is no plain 12V input |
-| Damper | RJ45 without magnetics, marked "DAMPER - NOT ETHERNET" |
+| Power | USB-C, GCT USB4085. All its contacts and its four shell legs are soldered through the board. The charger must offer 15V at 2A or more. One without 15V leaves the unit off. One with 15V below 2A may start it, but can shut off under load. There is no plain 12V input |
+| Damper | RJ45 without magnetics, Amphenol RJHSE-5380, with two locating posts and two soldered shield legs. Marked "DAMPER - NOT ETHERNET" |
 | Thermocouple pit probe | Miniature type K socket, PCC-SMP style as on the v4.3. Pads for an optional screw terminal |
-| Thermistor pit probe, food 1, 2 and 3 | 2.5mm jacks, Same Sky SJ1-2503A. The v4.3.5's MJ1-2503A fits the same holes |
+| Thermistor pit probe, food 1, 2 and 3 | 2.5mm jacks, Same Sky MJ1-2502, with a threaded metal neck and nut. The nut clamps the jack to the case wall, which should be about 1.4mm thick there. The wall needs an open slot or a loose panel, so that the necks can enter |
 | Screen, buttons and buzzer | 2 x 7 pin header to the front panel |
+
+For the front panel's buttons, use sealed ones: E-Switch TL6300AF260QP (IP67, rated for 10 million presses) or Omron B3W-4055 (IP67, 1 million). They fit the same holes.
 
 ### RJ45
 
@@ -118,12 +122,12 @@ Left alone: 0, 3, 45 and 46 (startup settings), 35 to 37 (used by the memory), 3
 
 ## Blower supply (calculated)
 
-The converter holds its feedback pin at 1.21V. Four 0.1% resistors set the output: 10k from output to feedback, 1.54k from feedback to ground, and 4.98k in total from feedback to the PWM pin.
+The converter holds its feedback pin at 0.8V. Four 0.1% resistors set the output: 10k from output to feedback, 887 ohms from feedback to ground, and 4.98k in total from feedback to the PWM pin.
 
 | PWM signal | Blower voltage |
 | --- | --- |
-| 0V | 11.5V, 11.9V at most with part tolerances |
-| 3.3V | 4.9V |
+| 0V | 11.4V, 11.9V at most with part tolerances |
+| 3.3V | 4.8V |
 
 The electronic fuse trips between 12.2V and 13.0V. The firmware measures the real voltage and corrects it.
 
@@ -154,7 +158,7 @@ The breadboard firmware doesn't do these yet. **Don't connect a blower until it 
 
 1. Send heartbeats from the control loop itself, at least every 0.1 seconds. Never use a timer or a PWM output for them. After a late heartbeat, turn both enables off before sending the next one, or the blower restarts at its old voltage.
 2. Start and restart the blower at its lowest voltage and ramp up. The fuse limits current about 15% lower while the blower is starting.
-3. Keep the blower setting between 4.8V and 11.2V. Below that the fuse may not turn on. Above it, a sudden stop can trip the fuse.
+3. Keep the blower setting between 4.9V and 11.2V. Below that the fuse may not turn on. Above it, a sudden stop can trip the fuse.
 4. After a blower fault, turn the enable off, set the lowest voltage, wait 2 seconds, retry a few times, then stay off until the user restarts it. Ignore both fault signals while their output is turned off.
 5. Stop the blower if the pit doesn't respond to full air, and warn that wet readings can't be trusted.
 6. Slow the blower if the 15V rail falls below 13V, which means the charger is too weak. The USB-C chip may cut the power at about 11.5V.
@@ -170,10 +174,10 @@ The breadboard firmware doesn't do these yet. **Don't connect a blower until it 
 
 1. Keep the thermocouple socket and RT1 together, at least 60mm from the converters, with no power current flowing under them.
 2. Keep U12, J1, D1 and C55 together at the board edge, with wide copper on the jack's power pins and U12's heat pads.
-3. Put D6, C15 and C16 close to U3, and D4, C6 and C7 close to U1, with short wide copper. Put D8 and C23 right at U4's output.
+3. Put C16, C64 and D6 right at U3, and C7, C59 and D4 right at U1, each in a small loop with short wide copper. Keep the feedback and COMP parts close to the chip and away from the coil. Put D8 and C23 right at U4's output.
 4. Hang the ESP32's antenna over the board edge, with no copper beneath it.
 5. Keep cable ground separate from board ground except at R200.
-6. Give U2, U4 and U7 wide copper at their pins. Keep heatsinks clear of each other and of the screen.
+6. Give U2, U4 and U7 wide copper at their pins, and U1 and U3 copper and holes under their heat pads.
 7. Print each connector's function on the board.
 8. Keep the ESP32 board's BOOT and RESET buttons reachable.
 9. Size every blower path for 2A.
