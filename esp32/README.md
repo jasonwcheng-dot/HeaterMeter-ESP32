@@ -12,6 +12,7 @@ The control, probe, alarm and menu code is Bryan Mayland's, from [HeaterMeter](h
 - The v4.3's PID control, lid-open mode, alarms and settings. It calculates the blower and damper positions and shows them, but doesn't drive anything
 - The v4.3's four buttons, 16x2 screen and menus
 - The v4.3's serial commands and reports
+- A preview of the [web page](web/README.md), with a simulated cook. The firmware doesn't serve it yet
 
 ## Parts
 
