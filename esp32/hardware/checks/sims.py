@@ -302,7 +302,7 @@ Rt d2 0 50
 S1 raw out d2 0 SWF
 .model SWF SW(RON=100MEG ROFF={ro} VT=0.5 VH=0.1)
 .tran 0.1u 3m 0 0.1u UIC""", ["v(out)", "v(raw)"]); return r["v(out)"].max(), r["v(raw)"].max()
-for name, starts, loads, trip, out, lo_ in (("blower", (4.8, 8, 11.85), (0, 1.5), 12.89, "1u", 13.5), ("5V", (5.0, 5.47), (.2, 2.3), 6.23, "330u", 6.6)):
+for name, starts, loads, trip, out, lo_ in (("blower", (4.8, 8, 11.85), (0, 1.5), 12.89, "1u", 13.5), ("5V", (5.0, 5.47), (.2, 2.3), 6.49, "330u", 6.6)):
     for off in (1.5e-6, 8e-6):
         @job("faults")
         def f(name=name, starts=starts, loads=loads, trip=trip, out=out, lo_=lo_, off=off):

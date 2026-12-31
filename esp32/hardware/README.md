@@ -26,10 +26,10 @@ Two ready-made parts remain: the ESP32 board and the thermocouple socket. An ear
 | Input protection | D1, D27, D28, F1 (5A), Q1 | Q1 turns on above about 10.6V, so a charger that only gives 5V or 9V never sees the large capacitors |
 | Input noise filter | L3, 10µH | Keeps the converters' switching noise off the supply wires |
 | 5V supply | TI TPS54331 (U1) | 5.2V before the fuse and diode, about 4.7V at the ESP32 board. Starts once the 15V rail passes about 7V |
-| 5V electronic fuse | TI TPS259631 (U2) | Cuts off at about 6V, limits to 1.2A. D5 blocks power coming back from the ESP32 board |
+| 5V electronic fuse | TI TPS259631 (U2) | Cuts off at about 6.3V, limits to 1.2A. D5 blocks power coming back from the ESP32 board |
 | Blower supply | TI TPS54331 (U3) | 4.8 to 11.4V, 1.5A. Stops when the 15V rail falls below about 9V, so a weak charger can't take the ESP32 board down with it |
 | Blower electronic fuse | TI TPS259631 (U4) | Cuts off at about 12.6V, limits to 1.7A. Retries by itself after a short, so the firmware must turn it off |
-| Servo electronic fuse | TI TPS259631 (U7) | Limits to 1A. D14 blocks 12V coming back from the cable |
+| Servo electronic fuse | TI TPS259631 (U7) | Limits to 1A, and retries like U4. D14 blocks 12V coming back from the cable |
 | Watchdog | CD74HC123E, SN74HC08N | Turns the blower and servo off if the firmware stops |
 | Thermocouple | Second ADS1115 (U10), RT1 | Read directly, without an amplifier. RT1 measures the socket's own temperature |
 | Analog inputs | 2 x TI ADS1115 (U9, U10) | Eight inputs, listed below |
@@ -159,7 +159,8 @@ The breadboard firmware doesn't do these yet. **Don't connect a blower until it 
 1. Send heartbeats from the control loop itself, at least every 0.1 seconds. Never use a timer or a PWM output for them. After a late heartbeat, turn both enables off before sending the next one, or the blower restarts at its old voltage.
 2. Start and restart the blower at its lowest voltage and ramp up. The fuse can overheat and cut out if the blower starts at full voltage.
 3. Keep the blower setting at 11.2V or less. Above it, a sudden stop can trip the fuse.
-4. After a blower fault, latch the fault and turn the enable off at once, because the fuse retries by itself. Then set the lowest voltage, wait 2 seconds, retry a few times, then stay off until the user restarts it. Ignore both fault signals while their output is turned off.
+4. After a blower or servo fault, turn that enable off at once, because the fuses retry by themselves about every 0.1 seconds. Catch both fault signals with an interrupt, since they clear between retries. Set the lowest blower voltage, wait 2 seconds, retry a few times, then stay off until the user restarts it. Keep an enable off for at least 0.1 seconds before turning it on again.
+   The fault signals report overheating and overvoltage, not a current limit by itself. Treat a cable current near 1.6A, or pin 5 well below its setting, as an overload too.
 5. Stop the blower if the pit doesn't respond to full air, and warn that wet readings can't be trusted.
 6. Slow the blower if the 15V rail falls below 13V, which means the charger is too weak. The USB-C chip may cut the power at about 11.5V.
 7. Don't move the servo while the blower runs at full power. A 30W charger could shut off.
