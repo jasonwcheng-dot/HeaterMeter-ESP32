@@ -319,8 +319,8 @@ def f():
     for y in (5, 0):
         r = run("V1 b 0 13.3\n" + CABLE.format(n="p6") + f"R2 p6 k6 1.2k\nD1 k6 v5 DBAT\nD2 0 k6 DBAT\nR3 y k6 100\nV5 v5 0 4.8\nVy y 0 {y * .96}\n.tran 5n 60u 0 5n", ["v(k6)", "v(p6)", "i(vy)"])
         if y: o.append(row("Pin 5 to pin 6 (servo)", "clamp voltage, buffer high", r["v(k6)"].max(), "V", hi=5.5))
-        else: o += [row("Pin 5 to pin 6 (servo)", "steady power in the 1k resistor", (r["v(p6)"][-1] - r["v(k6)"][-1]) ** 2, "mW", hi=300), row("Pin 5 to pin 6 (servo)", "current into the buffer output", abs(r["i(vy)"][-1]) * 1e3, "mA", hi=20)]
-    r = run("V1 b 0 13.3\n" + CABLE.format(n="p7") + "R2 p7 tc 47k\nR4 v3 p7 10k\nD1 tc v3 DBAT\nD2 0 tc DBAT\nR3 tc g 1k\nC1 g 0 1n\nV3 v3 0 3.3\n.tran 5n 60u 0 5n", ["v(g)", "i(v3)"])
+        else: o += [row("Pin 5 to pin 6 (servo)", "steady power in the 1.2k resistor", (r["v(p6)"][-1] - r["v(k6)"][-1]) ** 2 / 1.2, "mW", hi=165), row("Pin 5 to pin 6 (servo)", "current into the buffer output", abs(r["i(vy)"][-1]) * 1e3, "mA", hi=20)]
+    r = run("V1 b 0 13.3\n" + CABLE.format(n="p7") + "R2 p7 tc 22k\nR4 v3 p7 10k\nD1 tc v3 DBAT\nD2 0 tc DBAT\nR3 tc g 1k\nC1 g 0 1n\nV3 v3 0 3.3\n.tran 5n 60u 0 5n", ["v(g)", "i(v3)"])
     o += [row("Pin 5 to pin 7 (tach)", "ESP32 pin, highest voltage", r["v(g)"].max(), "V", hi=3.6), row("Pin 5 to pin 7 (tach)", "current pushed into the 3.3V rail", r["i(v3)"][-1] * 1e3, "mA", hi=5)]
     r = run("V1 b 0 13.3\n" + CABLE.format(n="s") + "C1 s x 330u IC=4.8\nR9 x 0 0.043\nD1 fu s DSCH\nD2 0 s DTVS15\nR3 raw fu 0.09\nC3 raw y 660u IC=5.2\nR5 y 0 22m\nV5 z 0 5.2\nR6 z raw 0.05\n.tran 20n 400u 0 20n UIC", ["v(s)", "v(raw)", "i(l1)"])
     o += [row("Pin 5 to pin 3 (servo power)", "5V converter output, highest voltage", r["v(raw)"].max(), "V", hi=5.6), row("Pin 5 to pin 3 (servo power)", "pin 3, highest voltage (diode D14 stands 40V)", r["v(s)"].max(), "V", hi=20)]
@@ -356,7 +356,7 @@ def esd(net, vec, title, unit, hi, scale=1):
     """150pF/330 ohm gun plus 10pF hand capacitance. SMAJ16CA as an 18.9V clamp, 0.45 ohm, with 15nH of leads and track"""
     r = run(f"C1 h 0 150p IC=8000\nR1 h a 330\nL1 a j 0.8u\nC2 a2 0 10p IC=8000\nR2 a2 b 200\nL2 b j 60n\nLz j z 15n\nD1 0 z DESD\n.model DESD D(IS=1n RS=0.45 BV=18.9 IBV=1m CJO=500p)\n{net}\n.tran 20p 1u 0 50p UIC", ["v(j)", vec])
     return row("ESD 8kV contact", title, np.abs(r[vec]).max() * scale, unit, hi=hi)
-E_ = [("R3 j d 47\nC3 d 0 330p IC=0", "v(d)", "4-wire fan speed output: Q3 drain", "V", 50 * .8), ("R3 j p 2.2k\nC3 p 0 100n IC=0", "v(p)", "probe jack or thermocouple: ADS1115 pin", "V", 3.6), ("R3 j c 47k\nD3 c v DBAT\nD4 0 c DBAT\nV3 v 0 3.3\nR4 c p 1k\nC3 p 0 1n IC=0", "v(p)", "tach: ESP32 pin", "V", 3.6), ("R3 j 0 1MEG", "v(j)", "the jack itself, for a few nanoseconds", "V", None)]
+E_ = [("R3 j d 47\nC3 d 0 330p IC=0", "v(d)", "4-wire fan speed output: Q3 drain", "V", 50 * .8), ("R3 j p 2.2k\nC3 p 0 100n IC=0", "v(p)", "probe jack or thermocouple: ADS1115 pin", "V", 3.6), ("R3 j c 22k\nD3 c v DBAT\nD4 0 c DBAT\nV3 v 0 3.3\nR4 c p 1k\nC3 p 0 1n IC=0", "v(p)", "tach: ESP32 pin", "V", 3.6), ("R3 j 0 1MEG", "v(j)", "the jack itself, for a few nanoseconds", "V", None)]
 for a in E_:
     @job("esd")
     def f(a=a): return [esd(*a)]

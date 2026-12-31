@@ -56,6 +56,7 @@ rows = [("ESP32 board, probes, logic (3.3V)", .13, .42), ("Screen and buzzer", .
 for r in rows: print(f"     {r[0]:44s} {r[1] * 1e3:6.0f} mA typical {r[2] * 1e3:6.0f} mA peak")
 check("+5V rail peak load against the 5V fuse's lowest limit", i5[1], "A", hi=I5[0])
 check("+5V rail at peak load, lowest", v5[0] - i5[1] * .135 - .5, "V", lo=3.3 + .61 + .3, note="the ESP32 board's regulator needs 3.91V. D5 drop 0.5V")
+check("Screen supply at peak load, lowest", v5[0] - i5[1] * .135 - .3 * .3, "V", lo=4.5, note="Newhaven: 4.5 to 5.5V. 0.3 ohm for the resettable fuse"); check("Screen supply, highest", v5[1], "V", hi=5.5)
 tot = lambda b, sv, k: top[1] * b / .91 + v5[1] * (sv + i5[k]) / .85        # TPS54331 efficiency from TI's curves, low end
 for name, p in (("typical blower 0.5A, no servo", tot(.5, 0, 0)), ("full 1.5A blower, no servo", tot(1.5, 0, 0)), ("full 1.5A blower, Wi-Fi and screen peaks", tot(1.5, 0, 1))): check(f"15V input power: {name}", p, "W", hi=30, note=f"{p / 15:.2f} A")
 p = tot(1.5, IS[2], 1); print(f"info Blower 1.5A + stalled servo + every peak: {p:.0f} W. A 30W charger can shut off, so the firmware must not move the servo at full blower power"); 
@@ -148,7 +149,7 @@ hi("ESP32 to the timer and AND gates (HC logic)", drv(V / 1e4), .7 * V + .1); lo
 hi("AND gate to the electronic fuses", V - .2, 1.22); lo("AND gate to the electronic fuses", .3, .53)
 hi("Servo signal into the 5V buffer", drv(V / 1e4), 2.0); hi("Servo signal out at the lowest 5V (4.39V), 5V servo input (assumed 3.0V)", 4.39 - .2, 3.0)
 f = res("+3V3", "SERVO_FLT"); s = res("SERVO_FLT", "SERVO_FAULT"); hi("Fuse fault to ESP32", V - (f + s) * 1e-6, .75 * V); lo("Fuse fault to ESP32", .1, .25 * V)
-t = res("TACH_IN", "TACH_CLAMP") + res("+3V3", "TACH_IN"); hi("Tach to ESP32", V - t * .5e-6, .75 * V); lo("Tach to ESP32 (fan pulls to 0.4V)", .45, .25 * V)
+t = res("TACH_IN", "TACH_CLAMP") + res("+3V3", "TACH_IN"); LEAK = 7.5e-6; hi("Tach to ESP32", V - t * LEAK, .75 * V); lo("Tach to ESP32 (fan pulls to 0.4V)", .4 + LEAK * res("TACH_IN", "TACH_CLAMP") + .01, .25 * V)      # clamp diode leakage when hot, datasheet highest
 hi("Button released", V - 13.3e3 * 1e-6, .75 * V); lo("Button pressed", .05, .25 * V); hi("Small MOSFET gates (BSS138, 1.5V largest threshold)", V, 2.75)
 check("Fan speed output low level at a 4-wire fan's 5mA", .005 * (res("FAN_SENSE", "GND") + res("FAN_PWM_OUT", "FAN_DRAIN") + 10), "V", hi=.8)
 rp = res("+3V3", "SDA"); check("Probe bus sink current", 3.4 / rp * 1e3, "mA", hi=3); check("Probe bus rise time, 100pF of tracks and pins", .8473 * rp * 100e-12 * 1e9, "ns", hi=1000, note="100kHz bus")

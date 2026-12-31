@@ -24,7 +24,7 @@ Qty,References,Value,Part number,Maker,Footprint,Soldered by,JLCPCB part,Digi-Ke
 1,R3,3.9k 1%,0603WAF3901T5E,Uniroyal or any,Resistor_SMD:R_0603_1608Metric,Factory,C23018,RC0603FR-073K9L
 5,R4 R71 R73 R75 R77,3.3k 1%,0603WAF3301T5E,Uniroyal or any,Resistor_SMD:R_0603_1608Metric,Factory,C22978,RC0603FR-073K3L
 1,R80,33.2k 1%,RC0603FR-0733K2L,Yageo or any,Resistor_SMD:R_0603_1608Metric,Factory,C185338,RC0603FR-0733K2L
-2,Q2 Q4,MMBT3904,MMBT3904LT1G,onsemi or any,Package_TO_SOT_SMD:SOT-23,Factory,C20526,MMBT3904LT1G
+2,Q2 Q4,MMBT3904,MMBT3904,JSCJ or any,Package_TO_SOT_SMD:SOT-23,Factory,C20526,MMBT3904LT1G
 2,R5 R19,4.7k 1% 1206,1206W4F4701T5E,Uniroyal or any,Resistor_SMD:R_1206_3216Metric,Factory,C17936,RC1206FR-074K7L
 1,D3,Green 3mm,WP710A10SGD,Kingbright,LED_THT:LED_D3.0mm,Builder,,WP710A10SGD
 1,R6,62k 1%,0603WAF6202T5E,Uniroyal or any,Resistor_SMD:R_0603_1608Metric,Factory,C23221,RC0603FR-0762KL
@@ -46,7 +46,7 @@ Qty,References,Value,Part number,Maker,Footprint,Soldered by,JLCPCB part,Digi-Ke
 1,R11,27k 1%,0603WAF2702T5E,Uniroyal or any,Resistor_SMD:R_0603_1608Metric,Factory,C22967,RC0603FR-0727KL
 2,R13 R33,42.2k 1%,CRCW060342K2FKEA,Vishay or any,Resistor_SMD:R_0603_1608Metric,Factory,C844563,CRCW060342K2FKEA
 1,R91,180k 1%,0603WAF1803T5E,Uniroyal or any,Resistor_SMD:R_0603_1608Metric,Factory,C22827,RC0603FR-07180KL
-2,R93 R46,47k 1%,0603WAF4702T5E,Uniroyal or any,Resistor_SMD:R_0603_1608Metric,Factory,C25819,RC0603FR-0747KL
+1,R93,47k 1%,0603WAF4702T5E,Uniroyal or any,Resistor_SMD:R_0603_1608Metric,Factory,C25819,RC0603FR-0747KL
 6,R15 R24 R48 R50 R52 R54,10k 0.1%,RT0603BRD0710KL,Yageo,Resistor_SMD:R_0603_1608Metric,Factory,C95204,RT0603BRD0710KL
 1,R16,1k 0.1%,RT0603BRD071KL,Yageo,Resistor_SMD:R_0603_1608Metric,Factory,C110776,RT0603BRD071KL
 1,R97,7.5k 1%,0603WAF7501T5E,Uniroyal or any,Resistor_SMD:R_0603_1608Metric,Factory,C23234,RC0603FR-077K5L
@@ -58,7 +58,7 @@ Qty,References,Value,Part number,Maker,Footprint,Soldered by,JLCPCB part,Digi-Ke
 1,U5,CD74HC123M,CD74HC123M96,TI,Package_SO:SOIC-16_3.9x9.9mm_P1.27mm,Factory,C133784,CD74HC123M96
 1,U6,74HC08D,"74HC08D,653",Nexperia,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,Factory,C5593,"74HC08D,653"
 1,R27,150k 1%,0603WAF1503T5E,Uniroyal or any,Resistor_SMD:R_0603_1608Metric,Factory,C22807,RC0603FR-07150KL
-5,D9 D17 D18 D19 D20,BAT46W,BAT46W-7-F,Diodes Inc,Diode_SMD:D_SOD-123,Factory,C83152,BAT46W-7-F
+1,D9,1N4148W,1N4148W-7-F,Diodes Inc or any,Diode_SMD:D_SOD-123,Factory,C81598,1N4148W-7-F
 8,R30 R36 R62 R63 R64 R65 R66 R67,4.7k 1%,0603WAF4701T5E,Uniroyal or any,Resistor_SMD:R_0603_1608Metric,Factory,C23162,RC0603FR-074K7L
 1,J2,"RJ45, no magnetics",RJHSE-5380,Amphenol,Connector_RJ:RJ45_Amphenol_RJHSE5380,Builder,,RJHSE-5380
 2,R201 R202,0R 2A link DNP,,,Resistor_SMD:R_1206_3216Metric_Pad1.30x1.75mm_HandSolder,Not fitted,,
@@ -68,11 +68,13 @@ Qty,References,Value,Part number,Maker,Footprint,Soldered by,JLCPCB part,Digi-Ke
 1,R32,910 1%,RMCF0603FT910R,Stackpole or any,Resistor_SMD:R_0603_1608Metric,Factory,C2595311,RMCF0603FT910R
 1,U8,SN74AHCT125D,SN74AHCT125DR,TI,Package_SO:SOIC-14_3.9x8.7mm_P1.27mm,Factory,C155176,SN74AHCT125DR
 1,R39,100 1%,0603WAF1000T5E,Uniroyal or any,Resistor_SMD:R_0603_1608Metric,Factory,C22775,RC0603FR-07100RL
-1,R40,1.2k 1% 1206,1206W4F1201T5E,Uniroyal or any,Resistor_SMD:R_1206_3216Metric,Factory,C17910,RC1206FR-071K2L
+4,D17 D18 D19 D20,BAT43W,BAT43W-7-F,Diodes Inc,Diode_SMD:D_SOD-123,Factory,C134398,BAT43W-7-F
+1,R40,1.2k 1% 1206,1206W4F1201T5E,Uniroyal or any,Resistor_SMD:R_1206_3216Metric,Factory,C17891,RC1206FR-071K2L
 2,C31 C32,1n 50V C0G,CL10C102JB8NNNC,Samsung or any,Capacitor_SMD:C_0603_1608Metric,Factory,C163508,CL10C102JB8NNNC
 5,Q3 Q5 Q6 Q7 Q8,BSS138,BSS138,onsemi,Package_TO_SOT_SMD:SOT-23,Factory,C52895,BSS138
 1,R96,47 1%,0603WAF470JT5E,Uniroyal or any,Resistor_SMD:R_0603_1608Metric,Factory,C23182,RC0603FR-0747RL
 1,R44,82 1%,0603WAF820JT5E,Uniroyal or any,Resistor_SMD:R_0603_1608Metric,Factory,C23255,RC0603FR-0782RL
+1,R46,22k 1%,0603WAF2202T5E,Uniroyal or any,Resistor_SMD:R_0603_1608Metric,Factory,C31850,RC0603FR-0722KL
 4,J3 J4 J5 J6,Pit probe / Food 1 / Food 2 / Food 3,MJ1-2502,Same Sky (CUI),hm:SameSky_MJ1-2502,Builder,,MJ1-2502
 1,J7,Type K miniature socket,PCC-SMP-K-5,Omega,hm:Omega_PCC-SMP,Builder,,PCC-SMP-K-5
 1,J9,"Bare wires, optional DNP",1715721,Phoenix Contact,"TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",Not fitted,,1715721
@@ -86,11 +88,11 @@ Qty,References,Value,Part number,Maker,Footprint,Soldered by,JLCPCB part,Digi-Ke
 1,U11,ESP32-S3-DevKitC-1-N16R8,ESP32-S3-DevKitC-1-N16R8,Espressif,hm:ESP32-S3-DevKitC-1_sockets,Builder,,ESP32-S3-DevKitC-1-N16R8
 1,F2,0.5A resettable,MF-NSMF050-2,Bourns,Fuse:Fuse_1206_3216Metric,Factory,C75464,MF-NSMF050-2
 1,BZ1,4kHz piezo,PS1240P02BT,TDK,Buzzer_Beeper:Buzzer_TDK_PS1240P02BT_D12.2mm_H6.5mm,Builder,,PS1240P02BT
-4,SW1 SW2 SW3 SW4,Left / Right / Up / Down,TL6300AF260QP,E-Switch,Button_Switch_THT:SW_PUSH-12mm,Builder,,TL6300AF260QP
+4,SW1 SW2 SW3 SW4,Left / Right / Up / Down,TL6300AF260QP,E-Switch,hm:ESwitch_TL6300,Builder,,TL6300AF260QP
 1,U13,PCF8574,PCF8574DWR,TI,Package_SO:SOIC-16W_7.5x10.3mm_P1.27mm,Factory,C2652271,PCF8574DWR
 1,DS1,"16x2 screen, 5V",NHD-0216K1Z-FSW-FBW-L,Newhaven Display,hm:LCD_16x2_80x36mm,Builder,,NHD-0216K1Z-FSW-FBW-L
 1,RV1,10k contrast,3386P-1-103LF,Bourns,Potentiometer_THT:Potentiometer_Bourns_3386P_Vertical,Builder,,3386P-1-103LF
 2,for F1,"Clip for a 5x20mm fuse, on the board",01110501Z,Littelfuse,,Builder,,01110501Z
 2,for U11,"1x22 socket, 2.54mm",PPTC221LFBN-RC,Sullins,,Builder,,PPTC221LFBN-RC
 1,for DS1,"1x16 pin header, 2.54mm, 11.6mm pins",PRPC016SAAN-RC,Sullins,,Builder,,PRPC016SAAN-RC
-4,for DS1,"M2.5 nylon standoff, 6mm long, threaded both ends, with two screws",,any,,Builder,,
+4,for DS1,"M2 nylon standoff, 6mm long, threaded both ends, with two screws",,any,,Builder,,
