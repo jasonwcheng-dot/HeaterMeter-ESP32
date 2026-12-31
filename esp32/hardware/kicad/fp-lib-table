@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "hm")(type "KiCad")(uri "${KIPRJMOD}/hm.pretty")(options "")(descr "HeaterMeter ESP32"))
+)

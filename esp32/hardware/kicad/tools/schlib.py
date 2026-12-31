@@ -82,7 +82,7 @@ class Sheet:
         props = [prop("Reference", ref, refpos, hideref), prop("Value", val, valpos), prop("Footprint", fp, (0, 0, ""), True), prop("Datasheet", "", (0, 0, ""), True), prop("Description", "", (0, 0, ""), True)]
         props += [prop(k, v, (0, 0, ""), True) for k, v in (fields or {}).items()]
         pins = "".join(f'(pin "{n}" (uuid "{s.id()}"))' for n in s.d.lib.pins[sym])
-        s.out.append(f'(symbol (lib_id "hm:{sym}") (at {f(p[0])} {f(p[1])} {rot}) (unit 1) (exclude_from_sim no) (in_bom {"no" if quiet else "yes"}) (on_board {"no" if quiet else "yes"}) (dnp no) (uuid "{uid(ref)}") ' + " ".join(props) + pins +
+        s.out.append(f'(symbol (lib_id "hm:{sym}") (at {f(p[0])} {f(p[1])} {rot}) (unit 1) (exclude_from_sim no) (in_bom {"no" if quiet else "yes"}) (on_board {"no" if quiet else "yes"}) (dnp {"yes" if "DNP" in val else "no"}) (uuid "{uid(ref)}") ' + " ".join(props) + pins +
                      f' (instances (project "{s.d.project}" (path "/{s.d.uuid}/{s.uuid}" (reference {q(ref)}) (unit 1)))))')
         if not quiet:
             assert ref not in s.d.parts, ref

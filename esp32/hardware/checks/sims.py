@@ -101,10 +101,10 @@ def worst(kind, starts, loads, trip, L, isat, cers, bulk, esr, title, lim_out=No
 BS, BC = (4, 6, 8, 10, 11.94), ("26u", "44u", "66u")
 worst("blower", BS, (0, 1.5), trip(121), 15e-6, 5.8, BC, "1p", 1, "blower, first design")
 worst("blower", BS, (0, 1.5), trip(118), 15e-6, 5.8, BC, "160u", .015, "blower, new design", 13.5, 20)
-for d in (5e-6,): row("Converter switch fails short", f"blower, new design, after the fuse, if it takes {d * 1e6:.0f}us to open", max(short("blower", s, 0, trip(118), 12e-6, 5.8, "26u", "160u", .015, d)[0] for s in BS), "V", hi=13.5)
+row("Converter switch fails short", "blower, new design, after the fuse, if it takes 5us to open", max(ThreadPoolExecutor(os.cpu_count()).map(lambda q: short("blower", q[0], 0, trip(118), 15e-6 * q[1], 5.8, "26u", "160u", .015, 5e-6)[0], [(s, k) for s in BS for k in (.8, 1.2)])), "V", hi=13.5)
 T5 = 1.01 * (1 + 49.9 * 1.02 / 10)
-worst("logic", (4.87, 5.18), (.2, 2.1), T5, 10e-6, 7.6, ("44u", "75u"), "1p", 1, "5V, first design")
-worst("logic", (4.87, 5.18), (.2, 2.1), T5, 10e-6, 7.6, ("44u", "75u"), "80u", .03, "5V, new design", 6.5, 20)
+worst("logic", (4.87, 5.18), (.2, 2.4), T5, 10e-6, 7.6, ("44u", "75u"), "1p", 1, "5V, first design")
+worst("logic", (4.87, 5.18), (.2, 2.4), T5, 10e-6, 7.6, ("44u", "75u"), "80u", .03, "5V, new design", 6.5, 20)
 
 # ------------------------------------------------ 3. blower voltage control network
 def vset(duty):

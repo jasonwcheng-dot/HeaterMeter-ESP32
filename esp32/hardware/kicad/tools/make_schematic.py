@@ -65,16 +65,16 @@ SOT23, SOT235, SOT236 = "Package_TO_SOT_SMD:SOT-23", "Package_TO_SOT_SMD:SOT-23-
 def esd(s, x, y, a, b):
     s.chip("ESD2CAN24-Q1", r("D"), "ESD2CAN24-Q1", x, y, {"1": a, "2": b, "3": "GND"}, SOT23, MPN="ESD2CAN24DBZRQ1", MFR="TI")
 def efuse(s, x, y, part, nets, mpn):
-    s.chip("TPS25940-Q1", r("U"), part, x, y, {"1": "GND", "2": "NC", "3": "GND", "16": "GND", **nets}, "", MPN=mpn, MFR="TI")
+    s.chip("TPS25940-Q1", r("U"), part, x, y, {"1": "GND", "2": "NC", "3": "GND", "16": "GND", **nets}, "hm:TI_RVC0020A_WQFN-20_3x4mm", MPN=mpn, MFR="TI")
 def buck(s, x, y, vin, en, sw, boot, vcc, fb):
-    s.chip("LM61430-Q1", r("U"), "LM61430-Q1", x, y, {"8": vin, "7": en, "2": vcc, "6": via(boot.replace("BOOT", "RT"), R("33.2k 1%"), "GND"), "1": "GND", "3": "GND", "9": "GND", "14": via(boot, C("100n 50V X7R"), sw), "13": boot, "10": sw, "4": fb, "5": "NC"}, "", MPN="LM61430AASQRJRRQ1", MFR="TI")
+    s.chip("LM61430-Q1", r("U"), "LM61430-Q1", x, y, {"8": vin, "7": en, "2": vcc, "6": via(boot.replace("BOOT", "RT"), R("33.2k 1%"), "GND"), "1": "GND", "3": "GND", "9": "GND", "14": via(boot, C("100n 50V X7R"), sw), "13": boot, "10": sw, "4": fb, "5": "NC"}, "hm:TI_RJR0014A_VQFN-HR-14_4x3.5mm", MPN="LM61430AASQRJRRQ1", MFR="TI")
 def tp(s, x, y, nets):
     for i, t in enumerate(nets): s.chip("TESTPOINT", r("TP"), t.replace("+", ""), x + i * 30.48, y, {"1": t}, "TestPoint:TestPoint_Pad_D1.5mm")
 
 # ---------------------------------------------------------------- 1 USB-C
 s = Sheet(D, "1-usb-power", "1 USB-C input", 2)
 s.frame(10, 10, 125, 112, "USB-C connector", "Charger power and firmware loading share this port.")
-s.chip("USB_C_16P", "J1", "USB-C, USB 2.0", 40, 66, {"A4": via("VBUS_CONN", ("F", "F1", "4A 32V", dict(MPN="0440004.WRA", MFR="Littelfuse")), "VBUS"), "A5": "CC1", "B5": "CC2", "A6": "USB_CONN_P", "A7": "USB_CONN_N", "A8": "NC", "B8": "NC", "A1": "GND", "S1": "GND"}, "Connector_USB:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal", MPN="USB4105-GF-A", MFR="GCT")
+s.chip("USB_C_16P", "J1", "USB-C, USB 2.0", 40, 66, {"A4": via("VBUS_CONN", ("F", "F1", "5A 32V", dict(MPN="0440005.WRA", MFR="Littelfuse")), "VBUS"), "A5": "CC1", "B5": "CC2", "A6": "USB_CONN_P", "A7": "USB_CONN_N", "A8": "NC", "B8": "NC", "A1": "GND", "S1": "GND"}, "Connector_USB:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal", MPN="USB4105-GF-A", MFR="GCT")
 s.frame(140, 10, 270, 112, "15V request", "Resistors tell the chip to ask for 15V at 2A or more. With any other charger the blower stays off.")
 s.chip("TPS25730AD", "U1", "TPS25730AD", 195, 73, {"23": "VBUS", "32": "VBUS", "28": "CC1", "29": "CC2", "38": "GND", "8": "GND", "9": "GND", "27": "GND", "26": "GND", "11": "GND", "15": "PD_DRAIN", "20": "VSW", "1": "LDO_3V3", "4": "LDO_1V5", "2": "ADCIN1", "3": "ADCIN2", "5": "ADCIN3", "7": "ADCIN4", "18": via("FAULT_IN", R("10k 1%"), "LDO_3V3"), "19": "NC", "6": "NC", "37": "NC", "10": "NC", "13": "NC"}, "Package_DFN_QFN:Texas_REF0038A_WQFN-38-2EP_6x4mm_P0.4", MPN="TPS25730ADREFR", MFR="TI")
 for i, (low, what) in enumerate((("2.32k 0.1%", "min 15V"), ("4.32k 0.1%", "max 15V"), ("1.21k 0.1%", "needs 2A"), ("499 0.1%", "limit 3A"))):
@@ -110,13 +110,13 @@ s.note(182, 75, "Output 5.02V: 1.0V x (1 + 40.2k / 10k)")
 s.frame(275, 10, 135, 125, "Input soft start", "Q1 turns on over a few milliseconds. USB sees less than its\n10uF limit at plug-in, and U3 still gets the 20uF it needs.")
 s.chip("PMOS_SGD", r("Q"), "DMP4025SFGQ", 325, 48, {"1": "VBUS", "4": "VIN5_GATE", "5": "VIN5"}, "Package_SON:Diodes_PowerDI3333-8", MPN="DMP4025SFGQ-7", MFR="Diodes Inc")
 s.column(295, 80, ["VBUS", R("100k 1%"), "VIN5_GATE", R("22k 1%"), "GND"]); s.column(325, 80, ["VBUS", C("220n 50V X7R"), "VIN5_GATE", C("10n 50V X7R"), "VIN5"])
-s.column(355, 80, ["VBUS", C("4.7u 50V X7R"), "GND"]); s.column(380, 80, ["VBUS", R("10k 1%"), "GND"]); s.note(368, 102, "Bleeds VBUS\nafter unplugging")
-s.frame(10, 140, 400, 105, "5V electronic fuse", "Cuts off if the converter ever fails high (5.9V), limits current to 1A, and stops the ESP32 board's own USB port feeding back into this board.")
-efuse(s, 90, 190, "TPS25940A-Q1", {"9": "5V_RAW", "14": "UVLO5", "15": "OVP5", "4": "+5V", "20": "NC", "19": via("IMON5", R("10k 1%"), "GND"), "17": via("ILIM5", R("88.7k 1%"), "GND"), "18": via("DVDT5", C("10n 50V X7R"), "GND")}, "TPS25940AQRVCRQ1")
+s.column(355, 80, ["VBUS", C("4.7u 50V X7R"), "GND"]); s.column(380, 80, ["VBUS", R("10k 1% 0.5W"), "GND"]); s.note(368, 102, "Bleeds VBUS\nafter unplugging")
+s.frame(10, 140, 400, 105, "5V electronic fuse", "Cuts off if the converter ever fails high (5.9V), limits current to 1.2A, and stops the ESP32 board's own USB port feeding back into this board.")
+efuse(s, 90, 190, "TPS25940A-Q1", {"9": "5V_RAW", "14": "UVLO5", "15": "OVP5", "4": "+5V", "20": "NC", "19": via("IMON5", R("10k 1%"), "GND"), "17": via("ILIM5", R("75k 1%"), "GND"), "18": via("DVDT5", C("10n 50V X7R"), "GND")}, "TPS25940AQRVCRQ1")
 s.column(195, 165, ["5V_RAW", R("29.4k 1%"), "UVLO5", R("10k 1%"), "GND"]); s.column(245, 165, ["5V_RAW", R("49.9k 1%"), "OVP5", R("10k 1%"), "GND"]); s.column(290, 165, ["5V_RAW", C("100n 50V X7R"), "GND"])
 s.column(340, 185, ["+5V", C("22u 25V X7R"), "GND"]); s.column(365, 185, ["+5V", C("22u 25V X7R"), "GND"])
 tp(s, 325, 228, ["5V_RAW", "+5V", "GND"])
-s.note(320, 160, "On above 3.9V, off above 5.9V\nCurrent limit = 89 / 88.7k = 1.0A\nRetries by itself after a fault")
+s.note(320, 160, "On above 3.9V, off above 5.9V\nCurrent limit = 89 / 75k = 1.2A\nRetries by itself after a fault")
 
 # ---------------------------------------------------------------- 3 blower
 s = Sheet(D, "3-blower-supply", "3 Blower supply and safety cutoff", 4)
@@ -125,7 +125,7 @@ buck(s, 65, 62, "VSW", "BLW_UVLO", "SWB", "BOOTB", "VCCB", "FBB")
 s.column(130, 38, ["SWB", ("L", r("L"), "15uH 6A", dict(MPN="XAL6060-153MEC", MFR="Coilcraft")), "BLW_RAW", R("10k 0.1%"), "FBB", R("1.18k 0.1%"), "GND"])
 s.column(180, 38, ["BLW_VSET", R("2.21k 0.1%"), "VSET_FILT", R("2.21k 0.1%"), "FBB"]); s.column(214, 38, ["VSET_FILT", C("1u 25V X7R"), "GND"])
 for i in range(4): s.column(238 + i * 18, 38, ["BLW_RAW", C("22u 25V X7R"), "GND"])
-s.column(309, 38, ["BLW_RAW", BULK(), "GND"]); s.column(309, 82, ["BLW_RAW", BULK(), "GND"]); s.column(285, 82, ["BLW_RAW", R("4.7k 1%"), "GND"])
+s.column(309, 38, ["BLW_RAW", BULK(), "GND"]); s.column(309, 82, ["BLW_RAW", BULK(), "GND"]); s.column(285, 82, ["BLW_RAW", R("4.7k 1% 0.5W"), "GND"])
 s.column(340, 38, ["VSW", R("95.3k 0.1%"), "BLW_UVLO", R("10k 0.1%"), "GND"]); s.note(330, 82, "Starts above 13.3V")
 s.column(375, 38, ["BLOWER+", R("39k 1%"), "BLW_V_ADC", R("10k 1%"), "GND"]); s.note(362, 82, "RJ45 pin 5 reading, 12V = 2.45V")
 s.column(30, 98, ["VSW", C("10u 50V X7R"), "GND"]); s.column(52, 98, ["VSW", C("100n 50V X7R"), "GND"]); s.column(74, 98, ["VSW", C("100n 50V X7R"), "GND"]); s.column(96, 98, ["VCCB", C("1u 25V X7R"), "GND"]); s.note(118, 104, "One 100n at each VIN and PGND pair.\nLAYOUT, HEAT: wide copper and vias at VIN, PGND and SW.\nThe 22uF and 100uF capacitors keep pin 5 under 13.5V if U5 fails.")
@@ -149,6 +149,9 @@ for i, it in enumerate((["+3V3", R("2.2k 1%"), "WDT_CLR"], ["HEARTBEAT", R("10k 
 s = Sheet(D, "4-damper-port", "4 Damper port (RJ45)", 5)
 s.frame(10, 10, 130, 130, "RJ45", "Same pins as the original HeaterMeter dampers. NOT ETHERNET.")
 s.chip("RJ45_8P8C", "J2", "RJ45, no magnetics", 90, 65, {"1": "FAN_PWM_OUT", "2": "RJ45_SPARE", "3": "SERVO_5V", "4": "GND", "5": "BLOWER+", "6": "SERVO_OUT", "7": "TACH_IN", "8": "GND", "SH": "GND"}, "Connector_RJ:RJ45_Amphenol_RJHSE5380", MPN="RJHSE-5380", MFR="Amphenol")
+for y, a, b, ref in ((28, "BLOWER+", "RJ45_SPARE", "R201"), (68, "FAN_PWM_OUT", "GND", "R202")):
+    s.column(114, y, [a, ("R", ref, "0R 2A DNP", dict(fp="Resistor_SMD:R_1206_3216Metric", MPN="CRCW12060000Z0EAHP", MFR="Vishay")), b])
+s.note(17, 98, "R201 and R202 are NOT FITTED. They are a reserve for a later cable:\nR201 puts blower + on pin 2 as well, R202 puts ground on pin 1.\nNever fit them with an RDTC damper, or with a 4-wire fan on pin 1.")
 s.note(17, 130, "Each contact is rated 1.5A, the same as the largest blower.\nWith old dampers pin 4 also carries the servo current.")
 esd(s, 45, 115, "FAN_PWM_OUT", "RJ45_SPARE"); esd(s, 100, 115, "SERVO_OUT", "TACH_IN")
 s.frame(145, 10, 265, 130, "Servo power electronic fuse", "Limits the servo to 1A. Its current reading adds to the blower's. Blocks the blower's 12V if the cable shorts pins 3 and 5.")
@@ -174,11 +177,11 @@ s.frame(10, 10, 400, 118, "Thermistor probes", "Same 10k pull-up as the v4.3. An
 names = (("PIT", "Pit probe"), ("FOOD1", "Food 1"), ("FOOD2", "Food 2"), ("FOOD3", "Food 3"))
 for i, (net, t) in enumerate(names):
     x = 14 + i * 98
-    s.chip("JACK_2.5MM", f"J{3 + i}", t, x + 31, 40, {"2": f"{net}_JACK", "1": "GND", "3": "NC"}, "", MPN="MJ-2508", MFR="CUI / Same Sky")
+    s.chip("JACK_2.5MM", f"J{3 + i}", t, x + 31, 40, {"2": f"{net}_JACK", "1": "GND", "3": "NC"}, "hm:CUI_MJ1-2503A", MPN="MJ1-2503A", MFR="Same Sky (CUI)")
     s.column(x + 24, 66, ["+3V3A", R("10k 0.1%"), f"{net}_JACK", R("2.2k 1%"), f"{net}_ADC"]); s.column(x + 72, 70, [f"{net}_ADC", C("100n 50V X7R"), "GND"])
 esd(s, 60, 115, "PIT_JACK", "FOOD1_JACK"); esd(s, 255, 115, "FOOD2_JACK", "FOOD3_JACK")
 s.frame(10, 133, 200, 140, "Thermocouple pit probe, type K", "1M to ground suits probes with a grounded tip. An unplugged probe reads far too high.")
-s.chip("TC_JACK_K", "J7", "Type K miniature socket", 60, 165, {"1": "TC_P", "2": "TC_N"}, "", MPN="PCC-SMP-K", MFR="Omega")
+s.chip("TC_JACK_K", "J7", "Type K miniature socket", 60, 165, {"1": "TC_P", "2": "TC_N"}, "hm:Omega_PCC-SMP", MPN="PCC-SMP-K", MFR="Omega")
 s.chip("AD8495CRMZ", r("U"), "AD8495CRMZ", 145, 172, {"8": via("TC_FP", R("10k 1%"), "TC_P"), "1": via("TC_FN", R("10k 1%"), "TC_N"), "2": "GND", "4": "NC", "7": "+3V3A", "6": "TC_OUT", "5": "TC_OUT", "3": "GND"}, "Package_SO:MSOP-8_3x3mm_P0.65mm", MPN="AD8495CRMZ", MFR="Analog Devices")
 s.column(30, 200, ["TC_N", R("1M 1%"), "GND"]); s.column(55, 200, ["TC_FP", C("1n 50V C0G"), "GND"]); s.column(85, 200, ["TC_FN", C("1n 50V C0G"), "GND"]); s.column(115, 200, ["TC_FP", C("10n 50V X7R"), "TC_FN"])
 s.column(145, 200, ["TC_OUT", R("1k 1%"), "TC_ADC", C("100n 50V X7R"), "GND"]); s.column(180, 200, ["+3V3A", C("100n 50V X7R"), "GND"])
@@ -194,15 +197,15 @@ s.column(340, 215, ["+3V3", R("2.2k 1%"), "SDA"]); s.column(365, 215, ["+3V3", R
 # ---------------------------------------------------------------- 6 ESP32 and panel
 s = Sheet(D, "6-esp32-panel", "6 ESP32 board and front panel", 7)
 s.frame(10, 10, 165, 145, "ESP32-S3-DevKitC-1, plugged into two 22-pin sockets", "Do not use its own USB ports while this board is powered. N16R8 is the version still made. Its module is rated to 65C ambient.")
-use = {"4": "BTN_L", "5": "BTN_R", "6": "BTN_U", "7": "BTN_D", "15": "TACH", "16": "FAN_PWM", "17": "BLW_FAULT", "18": "SERVO_FAULT", "8": "SDA", "9": "SCL", "10": "BUZZER", "11": "SERVO_SIG", "12": "BLW_VSET", "13": "BLW_EN", "14": "HEARTBEAT", "1": "VSW_SENSE", "2": "PANEL_SDA", "47": "PANEL_SCL", "21": "SERVO_EN", "20": "USB_DP", "19": "USB_DN", "3V3": "+3V3", "5V": "+5V", "G": "GND"}
-s.chip("ESP32-S3-DevKitC-1", r("U"), "ESP32-S3-DevKitC-1-N16R8", 90, 85, {str(i + 1): use.get(p, "NC") for i, p in enumerate(j1 + j3)}, "", MPN="ESP32-S3-DevKitC-1-N16R8", MFR="Espressif")
-s.note(17, 146, "HEAT: its 3.3V regulator reaches about 108C of 125C with normal Wi-Fi and 65C air. Leave air space over it.\nA nonstop radio test would overheat it.")
+use = {"4": "BTN_L", "5": "BTN_R", "6": "BTN_U", "7": "BTN_D", "15": "TACH", "16": "FAN_PWM", "17": "BLW_FAULT", "18": "SERVO_FAULT", "8": "SDA", "9": "SCL", "10": "BUZZER", "11": "SERVO_SIG", "12": "BLW_VSET", "13": "BLW_EN", "14": "HEARTBEAT", "41": "PANEL_FAULT", "42": "PANEL_EN", "1": "VSW_SENSE", "2": "PANEL_SDA", "47": "PANEL_SCL", "21": "SERVO_EN", "20": "USB_DP", "19": "USB_DN", "3V3": "+3V3", "5V": "+5V", "G": "GND"}
+s.chip("ESP32-S3-DevKitC-1", r("U"), "ESP32-S3-DevKitC-1-N16R8", 90, 85, {str(i + 1): use.get(p, "NC") for i, p in enumerate(j1 + j3)}, "hm:ESP32-S3-DevKitC-1_sockets", MPN="ESP32-S3-DevKitC-1-N16R8", MFR="Espressif")
+s.note(17, 146, "HEAT: its 3.3V regulator reaches about 109C of 125C with normal Wi-Fi and 65C air. Leave air space over it.\nA nonstop radio test would overheat it.")
 s.frame(180, 10, 230, 145, "Screen bus, separate from the probe bus", "A wet or shorted screen can't stop the probe readings. Q4 and Q5 shift 3.3V signals to the screen's 5V.")
 for i, k in enumerate(("SDA", "SCL")):
     s.chip("NMOS_GSD", r("Q"), "BSS138", 225 + i * 95, 45, {"1": "+3V3", "2": f"PANEL_{k}", "3": f"{k}_5V"}, SOT23, MPN="BSS138Q-7-F", MFR="Diodes Inc")
     s.column(200 + i * 95, 65, ["+3V3", R("4.7k 1%"), f"PANEL_{k}"]); s.column(235 + i * 95, 65, ["PANEL_5V", R("4.7k 1%"), f"{k}_5V"])
-s.chip("TPS2553-Q1", r("U"), "TPS2553-Q1", 215, 118, {"1": "+5V", "3": "+5V", "2": "GND", "6": "PANEL_5V", "4": "NC", "5": via("ILIMP", R("75k 1%"), "GND")}, SOT236, MPN="TPS2553QDBVRQ1", MFR="TI"); s.note(196, 100, "Panel power, limited to about 0.35A")
-s.column(280, 105, ["PANEL_5V", C("10u 16V X7R"), "GND"])
+s.chip("TPS2553-Q1", r("U"), "TPS2553-Q1", 215, 118, {"1": "+5V", "3": "PANEL_EN", "2": "GND", "6": "PANEL_5V", "4": "PANEL_FAULT", "5": via("ILIMP", R("75k 1%"), "GND")}, SOT236, MPN="TPS2553QDBVRQ1", MFR="TI"); s.note(196, 100, "Panel power, limited to about 0.35A")
+s.column(280, 105, ["PANEL_5V", C("10u 16V X7R"), "GND"]); s.column(190, 128, ["+3V3", R("10k 1%"), "PANEL_EN"]); s.column(258, 128, ["+3V3", R("10k 1%"), "PANEL_FAULT"])
 s.chip("NMOS_GSD", r("Q"), "BSS138", 330, 120, {"1": "BUZ_GATE", "3": "BUZZER_N", "2": "GND"}, SOT23, MPN="BSS138Q-7-F", MFR="Diodes Inc"); s.note(305, 105, "Buzzer driver (passive piezo)")
 s.column(362, 105, ["BUZZER", R("1k 1%"), "BUZ_GATE", R("10k 1%"), "GND"]); s.column(390, 105, ["PANEL_5V", R("1k 1%"), "BUZZER_N"])
 s.frame(10, 160, 270, 115, "Buttons", "Strong pull-ups resist damp. Series resistors and ESD parts protect the ESP32.")

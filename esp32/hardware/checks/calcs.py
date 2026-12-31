@@ -80,7 +80,7 @@ def across(a, b, k):
 SPECIAL = {frozenset(("SERVO_CLAMP", "SERVO_OUT")): (5.25, 13.5 - .3), frozenset(("SERVO_BUF", "SERVO_CLAMP")): (.6, 1.25), frozenset(("BOOT5", "SW5")): (5.5, 5.5), frozenset(("BOOTB", "SWB")): (5.5, 5.5)}
 wR, wC = [], []
 for r, v in val.items():
-    if r[0] not in "RC" or v == "0R": continue
+    if r[0] not in "RC" or v.startswith("0R"): continue
     a, b = pins[r, "1"], pins[r, "2"]; x = SPECIAL.get(frozenset((a, b))) or tuple(across(a, b, k) for k in (0, 1))
     if r[0] == "R":
         rate = .5 if "0.5W" in v else .1; hot = rate * (1 - max(0, AMB + 10 - 70) / 85)
@@ -110,7 +110,7 @@ H = [ # ref, what, highest continuous W, worst fault or peak W, C/W, max C, sour
  ("U11 fault", "Servo stalled hard, pin 3 pulled down to 2V", .064 * .3 ** 2, (5.18 - 2) * IS[1], 38.1, 125, "TI. Shuts itself off"),
  ("U6 fault", "Blower overload, pin 5 pulled down to 6V", .064 * 1.5 ** 2, (11.94 - 6) * IB[1], 38.1, 125, "TI. Shuts itself off"),
  ("U17 fault", "Screen cable shorted", .01, 5.18 * .397, 182.6, 125, "TI. Shuts itself off and retries"),
- ("U14 regulator", "3.3V regulator on the ESP32 board, normal Wi-Fi", 1.72 * P33["typ"], 1.88 * .20, 117, 125, "SG Micro"),
+ ("U16 regulator", "3.3V regulator on the ESP32 board, normal Wi-Fi", 1.72 * P33["typ"], 1.88 * .20, 117, 125, "SG Micro"),
  ("  same", "  radio transmitting nonstop (test mode only)", 1.72 * .34, 1.72 * .37, 117, 125, "SG Micro"),
  ("Q2", "Fan speed output, cable shorted to 12V", .005 * .45, .75 / res("FAN_SENSE", "GND") * 12.8, 350, 150, "Diodes"),
  ("R55", "Servo signal resistor, cable shorted to 12V", .001, 13.2 ** 2 / 1e3, 150, 155, "assumed, 1206"),
@@ -131,7 +131,7 @@ print(f"info RJ45 contact: {ib:.1f}A of 1.5A rated at full blower power. AT MAX,
 check("Fan speed output low level at a 4-wire fan's 5mA", .005 * (res("FAN_SENSE", "GND") + 6), "V", hi=.8)
 check("Fan speed output limit when hot, against the 5mA a fan can need", .5 / res("FAN_SENSE", "GND") * 1e3, "mA", lo=5)
 print(f"info RJ45 pin 4 with an old damper: up to {IB[2] + IS[2]:.1f}A if the blower draws just under its limit while the servo is stalled")
-print(f"info Fuse F1: {30 / 14.25:.1f}A at 30W. 4A x 75% x 0.9 for heat = 2.7A usable, {30 / 14.25 / 2.7:.0%}")
+print(f"info Fuse F1: {30 / 14.25:.1f}A at 30W. 5A x 75% x 0.9 for heat = 3.4A usable, {30 / 14.25 / 3.375:.0%}")
 
 head("5. Signal levels between chips (3.3V rail at its low end, 3.2V)")
 V = 3.2
