@@ -17,12 +17,14 @@ MOD = """
 """
 rows = []
 def run(deck, vecs):
-    with tempfile.TemporaryDirectory() as d:
-        open(f"{d}/c.cir", "w").write("* x\n" + MOD + deck + f"\n.options method=gear reltol=1e-3 abstol=1e-9 vntol=1e-5 chgtol=1e-13\n.control\nset filetype=ascii\nset wr_singlescale\nset wr_vecnames\noption numdgt=9\nrun\nwrdata {d}/o {' '.join(vecs)}\nquit\n.endc\n.end\n")
-        p = subprocess.run(["ngspice", "-b", f"{d}/c.cir"], capture_output=True, text=True, timeout=300)
-        if not os.path.exists(f"{d}/o"): raise SystemExit(deck + p.stdout[-3000:] + p.stderr[-3000:])
-        a = np.loadtxt(f"{d}/o", skiprows=1)
-    return dict(zip(["t"] + vecs, a.T))
+    log = ""
+    for step in ("20n", "15n", "10n"):     # where ngspice's time steps collapse in a switching run, it runs again with shorter ones
+        with tempfile.TemporaryDirectory() as d:
+            open(f"{d}/c.cir", "w").write("* x\n" + MOD + deck.replace("{STEP}", step) + f"\n.options method=gear reltol=1e-3 abstol=1e-9 vntol=1e-5 chgtol=1e-13\n.control\nset filetype=ascii\nset wr_singlescale\nset wr_vecnames\noption numdgt=9\nrun\nwrdata {d}/o {' '.join(vecs)}\nquit\n.endc\n.end\n")
+            p = subprocess.run(["ngspice", "-b", f"{d}/c.cir"], capture_output=True, text=True, timeout=300)
+            if os.path.exists(f"{d}/o") and "Timestep too small" not in p.stdout + p.stderr: a = np.loadtxt(f"{d}/o", skiprows=1); return dict(zip(["t"] + vecs, a.T))
+            log = p.stdout[-3000:] + p.stderr[-3000:]
+    raise SystemExit(deck + log)
 def row(test, case, value, unit, lo=None, hi=None):
     ok = (lo is None or value >= lo) and (hi is None or value <= hi)
     lim = ("" if lo is None else f"min {lo:g} ") + ("" if hi is None else f"max {hi:g}")
@@ -49,13 +51,16 @@ Cw{n} {sw} {out} 20p
 """
 def switching(vin, vset, iblow, i5, worst):
     """Both converters switching, everything they feed, at one steady load. worst: cold and aged capacitors, small inductor"""
+    # R98 stands for the cable's own losses, which damp its inductance
     k, e, L = (.6, 4, "26.4u") if worst else (1, 1, "33u"); F = 225e3 if worst else 260e3
     bulk = lambda n, a, ic: cap(n, a, 330e-6 * k, .043 * e, "12n", ic); cer = lambda n, a, ic, c=1e-6: cap(n, a, c * (.6 if worst else .85), .01, "5n", ic)
     v5 = 5.23; rail = v5 - .09 * i5 - .38; d5, db = (v5 + .45 + .02 * i5) / (vin - .2 * i5 + .43), (vset + .45 + .02 * iblow) / (vin - .2 * iblow + .43)
     icb = 0; deck = f"""V0 s 0 {vin}
 R0 s a 0.12
-L0 a vi 0.8u IC={iblow * db + i5 * d5}
-{cer(1, 'vi', vin)}Rq vi qd 0.03
+L0 a jin 0.8u IC={iblow * db + i5 * d5}
+{cer(55, 'jin', vin, 4.7e-6)}R98 a jin 20
+Rpp jin vi 0.045
+{cap(48, 'vi', 68e-6 * k, .13 * e, '8n', vin)}{cer(1, 'vi', vin)}Rq vi qd 0.03
 L3 qd l3x {7e-6 if worst else 10e-6} IC={iblow * db + i5 * d5}
 R93b l3x v15 0.02
 C93 qd c93 20p
@@ -117,8 +122,8 @@ C97 ov 0 10p IC={vset * 12.7 / 115.19}
 Rs1 v15 vs 62k
 Rs2 vs 0 10k
 C4 vs 0 100n IC={vin * 10 / 72}
-.tran 50n 5m 3.8m 50n UIC"""
-    r = run(deck, [f"v({n})" for n in "vi v15 raw5 fb5 fused p5 v33 va pit tfp tfn cj rawb fbb vf blow cs ov vs".split()]); return {k[2:-1] if k != "t" else k: v for k, v in r.items()}
+.tran 50n 5m 3.8m {{STEP}} UIC"""
+    r = run(deck, [f"v({n})" for n in "jin vi v15 raw5 fb5 fused p5 v33 va pit tfp tfn cj rawb fbb vf blow cs ov vs".split()]); return {k[2:-1] if k != "t" else k: v for k, v in r.items()}
 def band(t, x, lo=1e5):                    # the part of the ripple at and above the switching frequency
     n = 2 ** 16; tt = np.linspace(t[0], t[-1], n); f = np.fft.rfft((lambda y: y - np.poly1d(np.polyfit(tt, y, 2))(tt))(np.interp(tt, t, x)) * np.hanning(n)); q = np.fft.rfftfreq(n, tt[1] - tt[0]); f[(q < lo) | (q > 2e7)] = 0; y = np.fft.irfft(f)[n // 4:3 * n // 4]; return pp(y)
 CASES = [("15V in, 11.5V 1.5A blower", 15, 11.5, 1.5, .5, False), ("same, cold and aged parts", 15, 11.5, 1.5, .5, True), ("7.5V 1.2A blower, cold and aged", 15, 7.5, 1.2, .5, True), ("servo stalled, cold and aged", 15, 7.5, 1.2, 1.7, True)]
@@ -127,7 +132,7 @@ for title, vin, vset, ib, i5, w in CASES:
     def f(title=title, vin=vin, vset=vset, ib=ib, i5=i5, w=w):
         x = switching(vin, vset, ib, i5, w); b = lambda n: band(x["t"], x[n]) * 1e3; o = []; T = "Ripple, " + ("typical" if not w else "worst"); A = lambda c, v, u, hi: o.append(row(T, f"{title}: {c}", v, u, hi=hi))
         o.append(row(T, f"{title}: 5V converter's average output, to show the model is at its real working point", x["raw5"].mean(), "V", 4.9, 5.6)); o.append(row(T, f"{title}: blower converter's average output, distance from its setting", abs(x["rawb"].mean() - vset), "V", hi=.4))
-        A("VIN, the wires to the USB-C board", b("vi"), "mVpp", 300); A("V15, both converters' input", b("v15"), "mVpp", 750); A("5V_RAW", b("raw5"), "mVpp", 150 if w else 60); A("BLW_RAW", b("rawb"), "mVpp", 150 if w else 60); A("BLOWER+ at the RJ45", b("blow"), "mVpp", 150)
+        A("VBUS, at the USB-C jack", b("jin"), "mVpp", 150); A("VIN", b("vi"), "mVpp", 300); A("V15, both converters' input", b("v15"), "mVpp", 750); A("5V_RAW", b("raw5"), "mVpp", 150 if w else 60); A("BLW_RAW", b("rawb"), "mVpp", 150 if w else 60); A("BLOWER+ at the RJ45", b("blow"), "mVpp", 150)
         A("FB5, 5V converter feedback", b("fb5"), "mVpp", 40); A("FBB, blower converter feedback", b("fbb"), "mVpp", 40); A("VSET_FILT, blower setting (all frequencies)", pp(x["vf"]) * 1e3, "mVpp", 60); A("BLOWER+, largest 20kHz ripple the setting signal could cause", pp(x["vf"]) * 1e3 * 4.02, "mVpp", 150); A("OVPB, blower fuse trip input", b("ov"), "mVpp", 25)
         A("+5V", b("p5"), "mVpp", 100); A("+3V3 at the ESP32", b("v33"), "mVpp", 20); A("+3V3A, probe supply", b("va"), "mVpp", 5)
         A("probe input, as temperature error at 110C", b("pit") / 1e3 / LSB * .02, "C", .1); A("thermocouple input, as temperature error", band(x["t"], x["tfp"] - x["tfn"]) / 41e-6, "C", .3)
@@ -189,11 +194,13 @@ def conv(n, target):      # a converter without soft start charging its two outp
 B{n}l v15 0 I = 2.1 * (1 + tanh(8 * (min({target}, 0.91 * V(v15) - 0.5) - V(o{n})))) * 0.5 * (1 + tanh(4 * (V(v15) - 6.5))) * (V(o{n}) + 0.5) / max(V(v15), 3)
 C{n}o o{n} 0 660u IC=0
 """
-def q1(v, tr="1u", load=True, stop="80m", limit=None, blower=0, vset=9.07):
-    return run(f"""V0 s 0 PWL(0 0 1m 0 {'1.001m' if tr == '1u' else tr} {v})
+def q1(v, tr="2m", load=True, stop="80m", limit=None, blower=0, vset=9.07):
+    return run(f"""V0 s 0 PWL(0 0 1m 0 {tr} {v})
 {'R0 s a 0.12' if not limit else f'Bs s a I = {limit} * tanh((V(s) - V(a)) / {.12 * limit})' + chr(10) + 'Cs a 0 100u'}
 L0 a vi 0.8u
 C1 vi 0 1u
+C48 vi c48x 68u
+R48 c48x 0 0.13
 Mq qd g vi vi PIRF W=1 L=1
 Dq qd vi DSCHB
 L3 qd l3x 10u
@@ -206,8 +213,8 @@ C3 g qd 47n
 Cgs vi g 3.4n
 Cgd g qd 0.6n
 R2 g pull 220k
-D2 0 vi DTVS24
-.model DTVS24 D(IS=1n RS=0.4 BV=24 IBV=1m)
+D2 0 vi DTVS22
+.model DTVS22 D(IS=1n RS=0.05 BV=24.5 IBV=1m)
 Dz ref vi DZ9
 .model DZ9 D(IS=1n N=1.3 RS=8 BV=9 IBV=0.2m)
 R3 ref b 3.9k
@@ -219,11 +226,11 @@ R6 x 0 22m
 R5 v15 0 7k
 {conv(5, 5.23) + conv(6, vset) + f'BL5 o5 0 I = 0.35 * (1 + tanh(8 * (V(o5) - 4.4)))' + chr(10) + f'BL6 o6 0 I = {blower / 2} * (1 + tanh(8 * (V(o6) - 4.4))) * V(o6) / {vset}' if load else ''}
 .tran 10u {stop} 0 10u""", ["v(vi)", "v(v15)", "v(g)", "i(l0)", "v(qd)", *(["v(o5)", "v(o6)"] if load else [])])
-for v, t in ((15, "15V hot plug"), (21, "21V, switches wrong")):
+for v, t in ((15, "15V granted"), (21, "21V, charger faulty")):
     @job("start")
     def f(v=v, t=t):
-        r = q1(v); i = r["i(l0)"]; p = np.maximum((r["v(vi)"] - r["v(qd)"]) * i, 0); late = r["t"] > 1.2e-3; e = np.trapezoid(np.where(late, p, 0), r["t"]); o = np.argmax(r["v(v15)"] > .9 * v)
-        return [row("Slow start", f"{t}: peak input current", i[late].max(), "A", hi=3), row("Slow start", f"{t}: peak power in Q1", p[late].max(), "W", hi=75), row("Slow start", f"{t}: energy in Q1", e * 1e3, "mJ", hi=400), row("Slow start", f"{t}: time until the converters have 90%", r["t"][o] * 1e3 - 1, "ms", lo=5, hi=79), row("Slow start", f"{t}: highest voltage on VIN", r["v(vi)"].max(), "V", hi=38), row("Slow start", f"{t}: Q1 gate drive, largest", (r["v(vi)"] - r["v(g)"]).max(), "V", hi=18)]
+        r = q1(v); i = r["i(l0)"]; p = np.maximum((r["v(vi)"] - r["v(qd)"]) * i, 0); late = r["t"] > 1e-3; e = np.trapezoid(np.where(late, p, 0), r["t"]); o = np.argmax(r["v(v15)"] > .9 * v)
+        return [row("Slow start", f"{t}: peak input current", i[late].max(), "A", hi=3), row("Slow start", f"{t}: peak power in Q1", p[late].max(), "W", hi=75), row("Slow start", f"{t}: energy in Q1", e * 1e3, "mJ", hi=400), row("Slow start", f"{t}: time until the converters have 90%", r["t"][o] * 1e3 - 1, "ms", lo=5, hi=79), row("Slow start", f"{t}: highest voltage on VIN", r["v(vi)"].max(), "V", hi=28), row("Slow start", f"{t}: Q1 gate drive, largest", (r["v(vi)"] - r["v(g)"]).max(), "V", hi=18)]
 @job("start")
 def f(): r = q1(9.45); return [row("Slow start", "9V charger (9.45V): V15 stays at", r["v(v15)"].max(), "V", hi=1)]
 @job("start")
@@ -231,7 +238,7 @@ def f(): r = q1(11.7, stop="150m"); return [row("Slow start", "low 12V supply (1
 for v, lim in ((12, 1.0), (15, 1.0), (15, 1.25)):
     @job("start")
     def f(v=v, lim=lim):
-        r = q1(v, stop="400m", limit=lim, blower=1.5, vset=11.5); late = r["t"] > .25; p = np.maximum((r["v(vi)"] - r["v(qd)"]) * r["i(l0)"], 0); return [row("Weak supply", f"{v}V limited to {lim}A, blower at full: average heat in Q1", np.trapezoid(p[late], r["t"][late]) / np.ptp(r["t"][late]), "W", hi=1), row("Weak supply", f"{v}V limited to {lim}A, blower at full: 5V converter output (the ESP32 board needs 4.41V here)", r["v(o5)"][late].min(), "V", lo=4.41)]
+        r = q1(v, stop="400m", limit=lim, blower=1.5, vset=11.5); late = r["t"] > .25; p = np.maximum((r["v(vi)"] - r["v(qd)"]) * r["i(l0)"], 0); return [row("Weak supply", f"{v}V limited to {lim}A, if U12 stays on: average heat in Q1", np.trapezoid(p[late], r["t"][late]) / np.ptp(r["t"][late]), "W", hi=1), row("Weak supply", f"{v}V limited to {lim}A, if U12 stays on: 5V converter output (the ESP32 board needs 4.41V here)", r["v(o5)"][late].min(), "V", lo=4.41)]
 
 # ---------------------------------------------------------------- load steps: does switching a blower trip its fuse?
 for aged in (False, True):

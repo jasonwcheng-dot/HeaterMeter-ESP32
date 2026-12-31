@@ -24,13 +24,19 @@ L.syms["PWR_FLAG"] = L.syms["PWR_FLAG"].replace("pin power_in", "pin power_out")
 L.two("LED", "D", LEAD + line((-1.1, 1.1), (1.1, 1.1), (0, -0.9), (-1.1, 1.1)) + line((-1.1, -0.9), (1.1, -0.9)) + line((1.5, 0.3), (2.3, -0.5)) + line((1.5, -0.4), (2.3, -1.2)), top="2")  # pin 2 = anode, on top: pad 1 of KiCad's LED footprint is the cathode
 L.two("ZENER", "D", LEAD + line((-1.1, -1.1), (1.1, -1.1), (0, 0.9), (-1.1, -1.1)) + line((-1.5, 0.5), (-1.1, 0.9), (1.1, 0.9), (1.5, 1.3)))
 L.two("TVS2", "D", LEAD + line((-1, -1.2), (1, -1.2), (0, 0), (-1, -1.2)) + line((-1, 1.2), (1, 1.2), (0, 0), (-1, 1.2)) + line((-1.4, -0.4), (-1, 0), (1, 0), (1.4, 0.4)))
+L.chip("USB_C_16P", [], [("A4,A9,B4,B9", "VBUS", PA), ("A5", "CC1", B), ("B5", "CC2", B), ("A6,B6", "D+", B), ("A7,B7", "D-", B), ("A8", "SBU1", B), ("B8", "SBU2", B), ("A1,A12,B1,B12", "GND", PA), ("S1", "SHIELD", PA)], 8)
+# As in KiCad's footprint, pads 20, 23, 32 and 34 also cover pins 21-22, 24-25, 33 and 35.
+L.chip("TPS25730D", [("23", "VBUS_IN", PI), ("32", "VBUS", PI), ("28", "CC1", B), ("29", "CC2", B), ("38", "VIN_3V3", PA), ("8", "I2Ct_SDA", I), ("9", "I2Ct_SCL", I), ("27", "RESERVED", I), ("26,36", "RESERVED", I), ("11,12,14,16,17,31,34,39", "GND", PI), ("15,30,40", "DRAIN", PA)],
+       [("20", "PPHV", PO), ("1", "LDO_3V3", PO), ("4", "LDO_1V5", PO), ("2", "ADCIN1", I), ("3", "ADCIN2", I), ("5", "ADCIN3", I), ("7", "ADCIN4", I), ("18", "~{FAULT_IN}", I), ("19", "~{SINK_EN}", OC), ("6", "CAP_MIS", OC), ("37", "PLUG_EVENT", OC), ("10", "DBG_ACC", OC), ("13", "PLUG_FLIP", OC)], 14)
+L.chip("TVS2200", [("4,5,6", "IN", PA)], [("1,2,3,7", "GND", PI)], 8)
+L.chip("NUP2105L", [("1", "IO1", PA), ("2", "IO2", PA)], [("3", "GND", PA)], 7)
+L.chip("ADS1115", [("4", "AIN0", I), ("5", "AIN1", I), ("6", "AIN2", I), ("7", "AIN3", I)], [("8", "VDD", PI), ("10", "SCL", I), ("9", "SDA", B), ("1", "ADDR", I), ("2", "ALERT", OC), ("3", "GND", PI)], 9)
 L.chip("TERMINAL_2", [("1", "+", PA), ("2", "-", PA)], [], 7)
 L.chip("LM2676T", [("2", "VIN", PI), ("7", "ON/~{OFF}", I), ("5", "NC", NCP), ("4", "GND/tab", PI)], [("3", "CB", PA), ("1", "SW", PO), ("6", "FB", I)], 10)
 L.chip("TPS25921", [("4", "IN", PI), ("3", "ENUV", I), ("8", "OVP", I), ("1", "GND", PI)], [("5", "OUT", PO), ("6", "~{FLT}", OC), ("7", "ILIM", PA), ("2", "SS", PA)], 10)
 L.chip("74HC123", [("1", "1~{A}", I), ("2", "1B", I), ("3", "1~{R}", I), ("9", "2~{A}", I), ("10", "2B", I), ("11", "2~{R}", I), ("8", "GND", PI)], [("16", "VCC", PI), ("15", "1RxCx", PA), ("14", "1Cx", PA), ("13", "1Q", O), ("4", "1~{Q}", O), ("7", "2RxCx", PA), ("6", "2Cx", PA), ("5", "2Q", O), ("12", "2~{Q}", O)], 12)
 L.chip("74HC08", [("1", "1A", I), ("2", "1B", I), ("4", "2A", I), ("5", "2B", I), ("9", "3A", I), ("10", "3B", I), ("12", "4A", I), ("13", "4B", I), ("7", "GND", PI)], [("14", "VCC", PI), ("3", "1Y", O), ("6", "2Y", O), ("8", "3Y", O), ("11", "4Y", O)], 10)
 L.chip("74AHCT125", [("2", "1A", I), ("1", "1~{OE}", I), ("5", "2A", I), ("4", "2~{OE}", I), ("9", "3A", I), ("10", "3~{OE}", I), ("12", "4A", I), ("13", "4~{OE}", I), ("7", "GND", PI)], [("14", "VCC", PI), ("3", "1Y", O), ("6", "2Y", O), ("8", "3Y", O), ("11", "4Y", O)], 10)
-L.chip("ADS1115_MODULE", [("7", "A0", I), ("8", "A1", I), ("9", "A2", I), ("10", "A3", I)], [("1", "VDD", PI), ("2", "GND", PI), ("3", "SCL", I), ("4", "SDA", B), ("5", "ADDR", I), ("6", "ALRT", OC)], 10)
 L.chip("RJ45_8P8C", [("1", "1/Fan-PWM", PA), ("2", "2/Unused", PA), ("3", "3/Servo-5V", PA), ("4", "4/Ground", PA), ("5", "5/Blower+", PA), ("6", "6/Servo-signal", PA), ("7", "7/Tach", PA), ("8", "8/Servo-ground", PA), ("SH", "Shield", PA)], [], 12)
 L.chip("NMOS_TO92", [("2", "G", I)], [("3", "D", PA), ("1", "S", PA)], 6)
 L.chip("PMOS_TO220", [("3", "S", PA), ("1", "G", I)], [("2", "D/tab", PA)], 7)
@@ -45,17 +51,17 @@ L.chip("TESTPOINT", [("1", "TP", PA)], [], 4)
 
 D = Design("heatermeter-daughter", "HeaterMeter ESP32 daughter board", L, {"GND": 0, "CABLE_GND": 0, "+5V": 1, "+3V3": 1, "+3V3A": 1, "V15": 1})
 AX = "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"
-# Everything is through-hole except U2, U4 and U7 (SOIC-8).
+# FACTORY parts are surface mount and are soldered by the board factory. Everything else is through-hole, for hand soldering.
 def fp(kind, val):
     if kind == "C": return "Capacitor_THT:C_" + {"4.7u": "Disc_D7.5mm_W5.0mm", "1u": "Disc_D6.0mm_W4.4mm", "470n": "Rect_L7.2mm_W4.5mm"}.get(val.split()[0], "Disc_D5.1mm_W3.2mm") + "_P5.00mm"
     if kind == "CP": return "Capacitor_THT:CP_Radial_D10.0mm_P5.00mm" if val.startswith("330u") else "Capacitor_THT:CP_Radial_D6.3mm_P2.50mm"
     return {"R": AX, "L": "Inductor_THT:L_Toroid_Horizontal_D21.8mm_P19.10mm_Bourns_2100", "F": "Fuse:Fuseholder_Clip-5x20mm_Littelfuse_111_Inline_P20.00x5.00mm_D1.05mm_Horizontal", "PTC": "Fuse:Fuse_Bourns_MF-RHT050", "NTC": "Capacitor_THT:C_Disc_D3.0mm_W2.0mm_P2.50mm",
-            "DS": "Diode_THT:D_DO-201AD_P15.24mm_Horizontal", "TVS": "Diode_THT:D_DO-15_P12.70mm_Horizontal", "TVS2": "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal", "ZENER": "Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal", "LED": "LED_THT:LED_D3.0mm"}[kind]
+            "DS": "Diode_THT:D_DO-201AD_P12.70mm_Horizontal", "TVS": "Diode_THT:D_DO-15_P12.70mm_Horizontal", "TVS2": "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal", "ZENER": "Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal", "LED": "LED_THT:LED_D3.0mm"}[kind]
 D.fp = fp
 n = {}
 def r(p): n[p] = n.get(p, 0) + 1; return f"{p}{n[p]}"
 PRECISE = {"10k": ("YR1B10KCC", "TE Connectivity"), "100k": ("YR1B100KCC", "TE Connectivity"), "1.54k": ("YR1B1K54CC", "TE Connectivity"), "12.7k": ("YR1B12K7CC", "TE Connectivity"), "2.49k": ("RNF14BTE2K49", "Stackpole")}
-CERAMIC = {"1n 50V C0G": ("C320C102J5G5TA", "KEMET"), "10n 50V X7R": ("C320C103K5R5TA", "KEMET"), "47n 50V X7R": ("C320C473K5R5TA", "KEMET"), "100n 50V X7R": ("C320C104K5R5TA", "KEMET"),
+CERAMIC = {"1n 50V C0G": ("C322C102J5G5TA", "KEMET"), "10n 50V X7R": ("K103K15X7RF53H5", "Vishay"), "47n 50V X7R": ("C322C473K5R5TA", "KEMET"), "100n 50V X7R": ("K104K15X7RF53H5", "Vishay"),
            "470n 50V X7R": ("C330C474K5R5TA", "KEMET"), "1u 50V X7R": ("RCER71H105K2M1H03A", "Murata"), "4.7u 25V X7R": ("RCER71E475K2M1H03A", "Murata")}
 def resistor(v):       # part number from the value, so the two can't disagree
     n, tol = v.split(" ", 1)
@@ -71,12 +77,18 @@ SMALL = lambda: ("CP", r("C"), "47u 50V", dict(MPN="EEU-FR1H470", MFR="Panasonic
 SCHOTTKY = lambda: ("DS", r("D"), "60V 5A Schottky", dict(MPN="SB560-E3/54", MFR="Vishay"))
 SIG = lambda: ("DS", r("D"), "BAT85", dict(MPN="BAT85S-TAP", MFR="Vishay", fp="Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal"))
 ESD = lambda: ("TVS2", r("D"), "P4KE18CA", dict(MPN="P4KE18CA", MFR="Littelfuse"))   # both directions, 15.3V standoff: survives 12V from a shorted cable
+# value: (package, maker's part, maker, JLCPCB part). "any": any maker's part of the same value and rating will do
+FACTORY = {"10k 1%": ("R_0603_1608Metric", "0603WAF1002T5E", "Uniroyal or any", "C25804"), "2.2k 1%": ("R_0603_1608Metric", "0603WAF2201T5E", "Uniroyal or any", "C4190"), "1k 1%": ("R_0603_1608Metric", "0603WAF1001T5E", "Uniroyal or any", "C21190"),
+           "470 1%": ("R_0603_1608Metric", "0603WAF4700T5E", "Uniroyal or any", "C23179"), "10n 50V X7R": ("C_0603_1608Metric", "0603B103K500NT", "FH or any", "C57112"), "100n 50V X7R": ("C_0603_1608Metric", "CC0603KRX7R9BB104", "Yageo or any", "C14663"),
+           "330p 50V C0G": ("C_0603_1608Metric", "CL10C331JB8NNNC", "Samsung or any", "C1664"), "4.7u 50V X7R": ("C_1206_3216Metric", "1206B475K500NT", "FH or any", "C29823"), "10u 25V X5R": ("C_0805_2012Metric", "CL21A106KAYNNNE", "Samsung or any", "C15850")}
+def smd(kind, ref, v):
+    f, m, maker, jlc = FACTORY[v]; return (kind, ref, v, dict(MPN=m, MFR=maker, JLC=jlc, fp=("Resistor_SMD:" if kind == "R" else "Capacitor_SMD:") + f))
 via = lambda net, part, far: [net, (*part[:3], far, *part[3:])]
 TO92 = "Package_TO_SOT_THT:TO-92L_Inline_Wide"
 def nmos(s, x, y, g, d, src): s.chip("NMOS_TO92", r("Q"), "TN0604N3", x, y, {"2": g, "3": d, "1": src}, TO92, MPN="TN0604N3-G", MFR="Microchip")
 def npn(s, x, y, b, c, e): s.chip("NPN_TO92", r("Q"), "2N3904", x, y, {"2": b, "3": c, "1": e}, TO92, MPN="2N3904BU", MFR="onsemi")
-def efuse(s, x, y, part, nets):
-    s.chip("TPS25921", r("U"), part, x, y, {"1": "GND", **nets}, "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", MPN=part + "D", MFR="TI")
+def efuse(s, x, y, part, nets, jlc):
+    s.chip("TPS25921", r("U"), part, x, y, {"1": "GND", **nets}, "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm", MPN=part + "DR", MFR="TI", JLC=jlc)
 def buck(s, x, y, vin, sw, boot, fb):
     s.chip("LM2676T", r("U"), "LM2676T-ADJ", x, y, {"2": vin, "7": "NC", "5": "NC", "4": "GND", "3": via(boot, C("10n 50V X7R"), sw), "1": sw, "6": fb}, "Package_TO_SOT_THT:TO-220-7_P2.54x5.08mm_StaggerOdd_Lead3.08mm_Vertical", MPN="LM2676T-ADJ/NOPB", MFR="TI")
 def tp(s, x, y, nets):
@@ -84,19 +96,25 @@ def tp(s, x, y, nets):
 
 # ---------------------------------------------------------------- 1 power input
 s = Sheet(D, "1-power-input", "1 Power input", 2)
-s.frame(10, 10, 175, 112, "Power input", "Two wires from a plug-in USB-C power board, Adafruit 5991, with its 15V switch on.\nA plain 12V or 15V supply also works.")
-s.chip("TERMINAL_2", "J1", "15V IN", 72, 60, {"1": via("VIN_RAW", ("F", "F1", "5A slow 5x20mm", dict(MPN="0218005.MXP in 2x 01110501Z", MFR="Littelfuse")), "VIN"), "2": "GND"}, "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal", MPN="1715721", MFR="Phoenix Contact")
-s.column(100, 50, ["VIN", ("TVS", r("D"), "P6KE24A", dict(MPN="P6KE24A-E3/54", MFR="Vishay")), "GND"]); s.column(130, 50, ["VIN", C("1u 50V X7R"), "GND"])
-s.note(20, 90, "D1 clamps spikes. If the supply is wired backwards it holds the voltage near zero until the charger shuts down or F1 blows.\nThe USB-C board can deliver up to 20V if its switches are wrong. Everything on V15 is rated for that.")
-s.frame(190, 10, 220, 112, "Slow start, and charger voltage check", "Q1 stays off until the supply passes about 10.6V, so a charger that only gives 5V or 9V never sees the large capacitors.\nIt then turns on over about 35 ms, and R80 holds it on until about 7V, so a weak supply can't leave it half on and hot.\nL3 keeps the converters' switching noise off the supply wires.")
-s.chip("PMOS_TO220", r("Q"), "IRF4905", 240, 50, {"3": "VIN", "1": "Q1_GATE", "2": via("Q1_OUT", ("L", "L3", "10uH 4.7A", dict(MPN="7447452100", MFR="Wurth Elektronik", fp="Inductor_THT:L_Radial_D9.5mm_P5.00mm_Fastron_07HVP")), "V15")}, "Package_TO_SOT_THT:TO-220-3_Vertical", MPN="IRF4905PBF", MFR="Infineon")
-s.column(300, 34, ["VIN", R("470k 1%"), "Q1_GATE", R("220k 1%"), "Q1_PULL"]); s.column(330, 34, ["VIN", C("470n 50V X7R"), "Q1_GATE", C("47n 50V X7R"), "Q1_OUT"])
-s.column(362, 34, ["VIN", ("ZENER", r("D"), "9.1V 0.5W", dict(MPN="BZX79C9V1", MFR="onsemi")), "ON_REF", R("3.9k 1%"), "ON_BASE", R("3.3k 1%"), "GND"]); s.column(385, 34, ["Q1_OUT", ("R", "R80", "33.2k 1%", resistor("33.2k 1%")), "ON_BASE"])
-npn(s, 300, 102, "ON_BASE", "Q1_PULL", "GND")
-s.frame(10, 127, 175, 80, "15V rail", "Feeds both converters.")
-s.column(40, 150, ["V15", R("4.7k 1%"), "LED_15V", ("LED", r("D"), "Green 3mm", dict(MPN="WP710A10SGD", MFR="Kingbright")), "GND"]); s.note(26, 192, "Lit when 15V is good. Also drains the capacitors.")
-s.column(90, 150, ["V15", R("62k 1%"), "VSW_SENSE", R("10k 1%"), "GND"]); s.column(140, 150, ["VSW_SENSE", C("100n 50V X7R"), "GND"]); s.note(100, 192, "To the ESP32. 15V reads 2.08V, 20V reads 2.78V.")
-s.frame(190, 127, 220, 60, "Test points"); tp(s, 215, 155, ["VIN", "V15", "GND", "+3V3"])
+s.frame(10, 10, 400, 118, "USB-C input, asks the charger for 15V", "The factory solders this block, except F1 and C48. Resistors tell U12 to ask for 15V at 2A, and up to 3A. This port is for power only: firmware loads through the ESP32 board's own port.")
+s.chip("USB_C_16P", "J1", "USB-C, power only", 42, 62, {"A4": "VBUS", "A5": "CC1", "B5": "CC2", "A6": "NC", "A7": "NC", "A8": "NC", "B8": "NC", "A1": "GND", "S1": "GND"}, "Connector_USB:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal", MPN="USB4105-GF-A", MFR="GCT", JLC="C3020560")
+s.chip("TPS25730D", "U12", "TPS25730D", 175, 66, {"23": "VBUS", "32": "VBUS", "28": "CC1", "29": "CC2", "38": "GND", "8": "GND", "9": "GND", "27": "GND", "26": "GND", "11": "GND", "15": "PD_DRAIN", "20": "VIN_RAW", "1": "LDO_3V3", "4": "LDO_1V5", "2": "ADCIN1", "3": "ADCIN2", "5": "ADCIN3", "7": "ADCIN4", "18": via("PD_FAULT_IN", smd("R", "R81", "10k 1%"), "LDO_3V3"), "19": "NC", "6": "NC", "37": "NC", "10": "NC", "13": "NC"}, "Package_DFN_QFN:Texas_REF0038A_WQFN-38-2EP_6x4mm_P0.4", MPN="TPS25730DREFR", MFR="TI", JLC="C22438973")
+for i, (low, what) in enumerate((("2.2k 1%", "min 15V"), ("10k 1%", "max 15V"), ("1k 1%", "x"), ("470 1%", "3A max"))):
+    x = 252 + i * 38; s.column(x, 28, ["LDO_3V3", smd("R", f"R{82 + 2 * i}", "10k 1%"), f"ADCIN{i + 1}", smd("R", f"R{83 + 2 * i}", low), "GND"]); s.column(x + 19, 40, [f"ADCIN{i + 1}", smd("C", f"C{49 + i}", "10n 50V X7R"), "GND"]); s.note(x - 6, 66, ("lowest 15V", "highest 15V", "needs 2A", "up to 3A")[i])
+for x, net, part in ((252, "LDO_3V3", smd("C", "C53", "10u 25V X5R")), (274, "LDO_1V5", smd("C", "C54", "10u 25V X5R")), (296, "VBUS", smd("C", "C55", "4.7u 50V X7R")), (318, "CC1", smd("C", "C56", "330p 50V C0G")), (340, "CC2", smd("C", "C57", "330p 50V C0G")), (362, "VBUS", ("DS", "D27", "40V 3A Schottky", dict(MPN="B340B-13-F", MFR="Diodes Inc or any 40V 3A in SMB", fp="Diode_SMD:D_SMB", JLC="C85099"))), (384, "VIN_RAW", ("CP", "C48", "68u 35V", dict(MPN="EEU-FR1V680", MFR="Panasonic")))): s.column(x, 82, [net, part, "GND"])
+s.column(200, 82, ["VIN", C("1u 50V X7R"), "GND"])
+s.chip("TVS2200", r("D"), "TVS2200", 42, 104, {"4": "VBUS", "1": "GND"}, "Package_SON:WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm", MPN="TVS2200DRVR", MFR="TI", JLC="C523793")
+s.chip("NUP2105L", "D28", "NUP2105L", 100, 104, {"1": "CC1", "2": "CC2", "3": "GND"}, "Package_TO_SOT_SMD:SOT-23", MPN="NUP2105LT1G", MFR="onsemi", JLC="C14486")
+s.column(222, 82, ["VIN_RAW", ("F", "F1", "5A slow 5x20mm", dict(MPN="0218005.MXP in 2x 01110501Z", MFR="Littelfuse")), "VIN"])
+s.frame(190, 133, 220, 112, "Slow start, and charger voltage check", "Q1 stays off until the supply passes about 10.6V, so a charger that only gives 5V or 9V never sees the large capacitors.\nIt then turns on over about 35 ms, and R80 holds it on until about 7V, so a weak supply can't leave it half on and hot.\nL3 keeps the converters' switching noise off the supply wires.")
+s.chip("PMOS_TO220", r("Q"), "IRF4905", 240, 173, {"3": "VIN", "1": "Q1_GATE", "2": via("Q1_OUT", ("L", "L3", "10uH 4.7A", dict(MPN="7447452100", MFR="Wurth Elektronik", fp="Inductor_THT:L_Radial_D9.5mm_P5.00mm_Fastron_07HVP")), "V15")}, "Package_TO_SOT_THT:TO-220-3_Vertical", MPN="IRF4905PBF", MFR="Infineon")
+s.column(300, 157, ["VIN", R("470k 1%"), "Q1_GATE", R("220k 1%"), "Q1_PULL"]); s.column(330, 157, ["VIN", C("470n 50V X7R"), "Q1_GATE", C("47n 50V X7R"), "Q1_OUT"])
+s.column(362, 157, ["VIN", ("ZENER", r("D"), "9.1V 0.5W", dict(MPN="BZX79C9V1", MFR="onsemi")), "ON_REF", R("3.9k 1%"), "ON_BASE", R("3.3k 1%"), "GND"]); s.column(385, 157, ["Q1_OUT", ("R", "R80", "33.2k 1%", resistor("33.2k 1%")), "ON_BASE"])
+npn(s, 300, 225, "ON_BASE", "Q1_PULL", "GND")
+s.frame(10, 133, 175, 80, "15V rail", "Feeds both converters.")
+s.column(40, 156, ["V15", R("4.7k 1%"), "LED_15V", ("LED", r("D"), "Green 3mm", dict(MPN="WP710A10SGD", MFR="Kingbright")), "GND"]); s.note(26, 198, "Lit when 15V is good. Also drains the capacitors.")
+s.column(90, 156, ["V15", R("62k 1%"), "VSW_SENSE", R("10k 1%"), "GND"]); s.column(140, 156, ["VSW_SENSE", C("100n 50V X7R"), "GND"]); s.note(100, 198, "To the ESP32. 15V reads 2.08V, 20V reads 2.78V.")
+s.frame(10, 218, 175, 45, "Test points"); tp(s, 40, 242, ["VIN", "V15", "GND", "+3V3"])
 
 # ---------------------------------------------------------------- 2 5V supply
 s = Sheet(D, "2-logic-supply", "2 5V supply", 3)
@@ -108,7 +126,7 @@ s.column(205, 34, ["SW5", ("L", r("L"), "33uH 5A", dict(MPN="2100LL-330-H-RC", M
 s.column(250, 40, ["5V_RAW", BULK(), "GND"]); s.column(280, 40, ["5V_RAW", BULK(), "GND"]); s.column(310, 40, ["5V_RAW", C("1u 50V X7R"), "GND"])
 s.note(245, 90, "Output 5.23V: 1.21V x (1 + 3.32k / 1k)\nPlace D4, C6 and C7 close to U1, with short wide copper.")
 s.frame(10, 140, 400, 105, "5V electronic fuse", "Cuts off if the converter ever fails high (6.0V) and limits current to 1.2A. D5 stops the ESP32 board's own USB port feeding back into this board.")
-efuse(s, 90, 185, "TPS25921A", {"4": "5V_RAW", "3": "UVLO5", "8": "OVP5", "5": "5V_FUSED", "6": "NC", "7": via("ILIM5", R("113k 1%"), "GND"), "2": via("SS5", C("10n 50V X7R"), "GND")})
+efuse(s, 90, 185, "TPS25921A", {"4": "5V_RAW", "3": "UVLO5", "8": "OVP5", "5": "5V_FUSED", "6": "NC", "7": via("ILIM5", R("113k 1%"), "GND"), "2": via("SS5", C("10n 50V X7R"), "GND")}, "C189199")
 s.column(195, 165, ["5V_RAW", R("22k 1%"), "UVLO5", R("10k 1%"), "GND"]); s.column(245, 165, ["5V_RAW", R("33.2k 1%"), "OVP5", R("10k 1%"), "GND"])
 s.column(290, 165, ["+5V", SCHOTTKY(), "5V_FUSED"])
 s.column(335, 165, ["+5V", BULK(), "GND"]); s.column(365, 165, ["+5V", C("1u 50V X7R"), "GND"])
@@ -126,7 +144,7 @@ s.column(300, 34, ["BLW_RAW", BULK(), "GND"]); s.column(328, 34, ["BLW_RAW", BUL
 s.column(370, 34, ["BLOWER+", R("39k 1%"), "BLW_V_ADC", R("10k 1%"), "GND"]); s.column(370, 82, ["BLW_V_ADC", C("100n 50V X7R"), "GND"]); s.note(345, 74, "RJ45 pin 5 reading")
 s.note(20, 96, "Place D6, C15 and C16 close to U3, with short wide copper.\nThe two 330uF capacitors limit how fast pin 5 rises if U3 fails.")
 s.frame(10, 137, 207, 142, "Blower electronic fuse", "Stops the blower on overvoltage (12.6V), a short, or when the safety logic says so.\nIt stays off after a short until the firmware turns BLW_EN off and on.")
-efuse(s, 62, 185, "TPS25921L", {"4": "BLW_RAW", "3": "BLW_ON", "8": "OVPB", "5": "BLOWER+", "6": "BLW_FAULT", "7": via("ILIMB", R("158k 1%"), "GND"), "2": via("SSB", C("10n 50V X7R"), "GND")})
+efuse(s, 62, 185, "TPS25921L", {"4": "BLW_RAW", "3": "BLW_ON", "8": "OVPB", "5": "BLOWER+", "6": "BLW_FAULT", "7": via("ILIMB", R("158k 1%"), "GND"), "2": via("SSB", C("10n 50V X7R"), "GND")}, "C2653825")
 s.column(145, 162, ["BLW_RAW", R("100k 0.1%"), "OVPB_MID", ("R", "R79", "2.49k 0.1%", resistor("2.49k 0.1%")), "OVPB", R("12.7k 0.1%"), "GND"]); s.column(188, 162, ["+3V3", R("10k 1%"), "BLW_FAULT"])
 s.column(35, 226, ["BLOWER+", ("TVS", r("D"), "P6KE15A", dict(MPN="P6KE15A", MFR="Littelfuse")), "GND"]); s.column(65, 226, ["BLOWER+", SCHOTTKY(), "GND"]); s.column(95, 226, ["BLOWER+", C("1u 50V X7R"), "GND"]); s.column(120, 226, ["BLOWER+", R("10k 1%"), "GND"])
 s.note(17, 262, "LAYOUT: wide copper at U4's pins for heat. D8 and its\n1u capacitor sit right at its output.\nCurrent limit about 1.68A.")
@@ -145,7 +163,7 @@ for i, net in enumerate(("FAN_PWM_OUT", "RJ45_SPARE", "SERVO_OUT", "TACH_IN")): 
 s.note(136, 102, "R200 measures all current that\nreturns through the cable:\n0.05V per amp.")
 s.note(17, 137, "R201 and R202 are NOT FITTED. They are a reserve for a later cable: R201 puts blower + on pin 2 as well,\nR202 puts ground on pin 1. Never fit them with an RDTC damper, or R202 with a 4-wire fan.\nEach contact is rated 1.5A, the same as the largest blower.")
 s.frame(195, 10, 215, 150, "Servo power electronic fuse", "Limits the servo to 1A. D14 blocks the blower's 12V if the cable shorts pins 3 and 5.")
-efuse(s, 250, 60, "TPS25921L", {"4": "5V_RAW", "3": "SERVO_ON", "8": "OVPS", "5": "SERVO_FUSED", "6": "SERVO_FLT", "7": via("ILIMS", R("95.3k 1%"), "GND"), "2": via("SSS", C("10n 50V X7R"), "GND")})
+efuse(s, 250, 60, "TPS25921L", {"4": "5V_RAW", "3": "SERVO_ON", "8": "OVPS", "5": "SERVO_FUSED", "6": "SERVO_FLT", "7": via("ILIMS", R("95.3k 1%"), "GND"), "2": via("SSS", C("10n 50V X7R"), "GND")}, "C2653825")
 s.column(330, 35, ["5V_RAW", R("33.2k 1%"), "OVPS", R("10k 1%"), "GND"]); s.column(360, 35, ["SERVO_EN", R("10k 1%"), "GND"]); s.column(360, 70, ["SERVO_ON", R("4.7k 1%"), "GND"]); s.column(385, 35, ["+3V3", R("10k 1%"), "SERVO_FLT", R("1k 1%"), "SERVO_FAULT"])
 s.column(215, 104, ["SERVO_5V", SCHOTTKY(), "SERVO_FUSED"]); s.column(245, 104, ["SERVO_5V", BULK(), "GND"]); s.column(275, 104, ["SERVO_5V", ("TVS", r("D"), "P6KE15A", dict(MPN="P6KE15A", MFR="Littelfuse")), "GND"]); s.column(305, 104, ["SERVO_5V", SCHOTTKY(), "GND"])
 s.note(200, 137, "LAYOUT: wide copper at U7's pins for heat.")
@@ -173,11 +191,11 @@ s.column(145, 194, ["+3V3A", R("32.4k 1%"), "CJ_ADC", ("NTC", "RT1", "10k 1% NTC
 s.column(35, 236, ["TC_FP", C("1u 50V X7R"), "TC_FN"]); s.column(60, 236, ["TC_FP", C("100n 50V X7R"), "GND"]); s.column(85, 236, ["TC_FN", C("100n 50V X7R"), "GND"])
 s.column(120, 236, ["TC_P", ESD(), "GND"]); s.column(150, 236, ["TC_N", ESD(), "GND"])
 s.note(17, 264, "LAYOUT: RT1 touches the back of J7. Keep both away from anything warm.")
-s.frame(215, 133, 195, 116, "Analog to digital converters", "Two plug-in ADS1115 boards. The first one matches the breadboard wiring.")
-ads = lambda x, a, ad: s.chip("ADS1115_MODULE", r("U"), "ADS1115 board", x, 175, {**dict(zip(("7", "8", "9", "10"), a)), "1": "+3V3A", "2": "GND", "3": "SCL", "4": "SDA", "5": ad, "6": "NC"}, "Connector_PinSocket_2.54mm:PinSocket_1x10_P2.54mm_Vertical", MPN="1085 or any ADS1115 board with the same 10 pins", MFR="Adafruit")
+s.frame(215, 133, 195, 116, "Analog to digital converters", "The factory solders both chips. The first one matches the breadboard wiring.")
+ads = lambda x, a, ad: s.chip("ADS1115", r("U"), "ADS1115", x, 175, {**dict(zip(("4", "5", "6", "7"), a)), "8": "+3V3A", "3": "GND", "10": "SCL", "9": "SDA", "1": ad, "2": "NC"}, "Package_SO:VSSOP-10_3x3mm_P0.5mm", MPN="ADS1115IDGSR", MFR="TI", JLC="C37593")
 ads(260, ("PIT_ADC", "FOOD1_ADC", "FOOD2_ADC", "+3V3A"), "GND"); s.note(243, 153, "Address 0x48")
 ads(355, ("TC_FP", "TC_FN", "FOOD3_ADC", "BLW_I_ADC"), "+3V3A"); s.note(338, 153, "Address 0x49")
-s.column(232, 215, ["+3V3", R("10 1%"), "+3V3A"]); s.column(262, 215, ["+3V3A", SMALL(), "GND"]); s.column(290, 215, ["+3V3A", C("100n 50V X7R"), "GND"])
+s.column(232, 215, ["+3V3", R("10 1%"), "+3V3A"]); s.column(262, 215, ["+3V3A", SMALL(), "GND"]); s.column(290, 215, ["+3V3A", smd("C", r("C"), "100n 50V X7R"), "GND"]); s.column(315, 215, ["+3V3A", smd("C", "C58", "100n 50V X7R"), "GND"])
 s.column(340, 215, ["+3V3", R("4.7k 1%"), "SDA"]); s.column(365, 215, ["+3V3", R("4.7k 1%"), "SCL"])
 
 # ---------------------------------------------------------------- 6 ESP32 and panel
@@ -200,22 +218,21 @@ s.frame(285, 160, 125, 91, "Front panel connector", "Ground pins sit between the
 s.chip("PANEL_2x7", "J8", "2x7 header", 350, 205, {"1": "PANEL_5V", "2": "PANEL_5V", "3": "BUZZER_N", "4": "GND", "5": "GND", "6": "GND", "7": "SDA_5V", "8": "SCL_5V", "9": "GND", "10": "GND", "11": "SW_L", "12": "SW_R", "13": "SW_U", "14": "SW_D"}, "Connector_PinHeader_2.54mm:PinHeader_2x07_P2.54mm_Vertical", MPN="67997-414HLF", MFR="Amphenol")
 
 # nets driven only through passive parts need a flag for the rule check
-flags = {"1-power-input": ["VIN", "V15", "GND"], "4-damper-port": ["CABLE_GND"], "2-logic-supply": ["5V_RAW", "+5V"], "3-blower-supply": ["BLW_RAW"], "5-probes": ["+3V3A"]}
+flags = {"1-power-input": ["VIN", "V15", "GND", "VBUS"], "4-damper-port": ["CABLE_GND"], "2-logic-supply": ["5V_RAW", "+5V"], "3-blower-supply": ["BLW_RAW"], "5-probes": ["+3V3A"]}
 for sh in D.sheets:
     for i, net in enumerate(flags.get(sh.name, [])):
-        x, y = 220.98 + i * 25.4, 266.7; sh.symbol("PWR_FLAG", f"#FLG{sh.page}{i}", "PWR_FLAG", (x, y), 0, valpos=(0, -2.5, ""), hideref=True, quiet=True); sh.wire((x, y), (x + 7.62, y)); sh.label(net, (x + 7.62, y), 0)
+        x, y = 170.18 + i * 25.4, 269.24; sh.symbol("PWR_FLAG", f"#FLG{sh.page}{i}", "PWR_FLAG", (x, y), 0, valpos=(0, -2.5, ""), hideref=True, quiet=True); sh.wire((x, y), (x + 7.62, y)); sh.label(net, (x + 7.62, y), 0)
 
-EXTRAS = ((2, "for U1 U3", "Clip-on heatsink for TO-220, 24.4C/W", "577202B00000G", "Boyd (Aavid)"), (1, "wires to J1", "USB-C power board, 15V switch on, ISet trace cut", "5991", "Adafruit"),
-          (2, "for U11", "1x22 socket, 2.54mm", "PPTC221LFBN-RC", "Sullins"), (2, "for U9 U10", "1x10 socket, 2.54mm", "PPTC101LFBN-RC", "Sullins"))
+EXTRAS = ((2, "for U1 U3", "Clip-on heatsink for TO-220, 24.4C/W", "577202B00000G", "Boyd (Aavid)"), (2, "for U11", "1x22 socket, 2.54mm", "PPTC221LFBN-RC", "Sullins"))
 if __name__ == "__main__":
-    D.write(OUT, "2026-12-30", "C-draft", [(25, 18, "HeaterMeter ESP32 daughter board", 5, True), (25, 28, "Draft for review. Nothing here has been built or tested. Written by tools/make_schematic.py; design notes are in ../README.md.", 2, False),
-        (25, 190, "Made for hand soldering: through-hole parts, three SOIC-8 chips, and plug-in boards for USB-C power, the two probe converters and the ESP32.", 2.2, False),
-        (25, 200, "Rail names\nVIN: supply after the main fuse\nV15: the same after slow-start switch Q1, 12 to 15V\n5V_RAW: 5V converter output, before its electronic fuse\n+5V: ESP32 board, screen and logic, about 4.7V after diode D5\n+3V3: made by the ESP32 board\n+3V3A: filtered 3.3V for the probes\nBLW_RAW: blower converter output, before its electronic fuse\nBLOWER+: RJ45 pin 5\nCABLE_GND: RJ45 ground pins, ahead of current sensing resistor R200", 1.8, False)])
+    D.write(OUT, "2026-12-31", "D-draft", [(25, 18, "HeaterMeter ESP32 daughter board", 5, True), (25, 28, "Draft for review. Nothing here has been built or tested. Written by tools/make_schematic.py; design notes are in ../README.md.", 2, False),
+        (25, 190, "Two steps: the board factory solders the few surface mount parts (USB-C input, three electronic fuses, two probe converters). Builders then solder the through-hole parts by hand.", 2.2, False),
+        (25, 200, "Rail names\nVBUS: USB-C connector\nVIN_RAW: the same after U12's switch. Can be 5V before 15V is agreed, or if the charger has no 15V\nVIN: after the main fuse\nV15: the same after slow-start switch Q1\n5V_RAW: 5V converter output, before its electronic fuse\n+5V: ESP32 board, screen and logic, about 4.7V after diode D5\n+3V3: made by the ESP32 board\n+3V3A: filtered 3.3V for the probes\nBLW_RAW: blower converter output, before its electronic fuse\nBLOWER+: RJ45 pin 5\nCABLE_GND: RJ45 ground pins, ahead of current sensing resistor R200", 1.8, False)])
     json.dump({k: sorted(map(list, v)) for k, v in D.want.items()}, open(sys.argv[1], "w"), indent=0) if len(sys.argv) > 1 else None
     groups = {}
-    for ref, (sym, val, foot, fields, sheet) in D.parts.items(): groups.setdefault((val, fields.get("MPN", ""), fields.get("MFR", ""), foot), []).append(ref)
+    for ref, (sym, val, foot, fields, sheet) in D.parts.items(): groups.setdefault((val, fields.get("MPN", ""), fields.get("MFR", ""), foot, fields.get("JLC", "")), []).append(ref)
     with open(f"{OUT}/bom.csv", "w", newline="") as fh:
-        w = csv.writer(fh); w.writerow(["Qty", "References", "Value", "Part number", "Maker", "Footprint"])
-        for (val, mpn, mfr, foot), refs in groups.items(): w.writerow([len(refs), " ".join(refs), val, mpn, mfr, foot])
-        for row in EXTRAS: w.writerow([*row, "Not on the board"])
+        w = csv.writer(fh); w.writerow(["Qty", "References", "Value", "Part number", "Maker", "Footprint", "Soldered by", "JLCPCB part"])
+        for (val, mpn, mfr, foot, jlc), refs in groups.items(): w.writerow([len(refs), " ".join(refs), val, mpn, mfr, foot, "Factory" if jlc else "Builder" if mpn else "", jlc])
+        for row in EXTRAS: w.writerow([*row, "Not on the board", "Builder", ""])
     print(len(D.parts), "parts,", len(D.want), "nets")
