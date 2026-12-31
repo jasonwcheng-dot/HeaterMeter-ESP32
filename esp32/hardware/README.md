@@ -30,7 +30,7 @@ The screen covers the joints of C6, C8, C9, C19 and the buzzer, so it goes on la
 3. **Power light (D3),** on the front, before C41 on the back.
 4. **Everything else on the back,** low parts first. Each large capacitor's "+" is printed on the board.
 5. **Trim the legs to 2mm or less where the screen will sit,** and to 3mm elsewhere. The buzzer's are about 13mm long.
-6. **Check it without the screen.** Look for solder bridges. With the ESP32 board still out, feed 15V from a current-limited supply into TP1 (+) and TP7 (ground), and check 15V at TP2 and about 4.7V at TP6. Then switch off, plug the ESP32 board in, switch on and check 3.3V at TP4. This skips F1 and the USB-C circuit, so test those afterwards with a charger.
+6. **Check it without the screen.** Look for solder bridges. Leave the fuse out of its clips, the USB-C jack unplugged and the ESP32 board out. Feed 15V, limited to about 1A, into TP1 (+) and TP7 (ground). Check 15V at TP2 and 4.9 to 5.2V at TP6. Then switch off, plug the ESP32 board in, switch on and check about 4.7V at TP6 and 3.3V at TP4. Switch off, disconnect the supply, fit the fuse and test with a USB-C charger.
 7. **Screen,** on four 6mm nylon standoffs with M2 screws. Put its 16-pin header in first and solder it last. RV1, on the back, sets the contrast.
 
 Two earlier versions are in the Git history: all surface-mount at `4e1ca78`, and mostly through-hole with a separate front panel at `ea1623a`.
