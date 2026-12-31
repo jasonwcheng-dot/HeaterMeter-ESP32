@@ -4,7 +4,8 @@ import json,sys,numpy as np
 from matplotlib.path import Path
 from scipy.sparse import coo_matrix; from scipy.sparse.linalg import spsolve
 g=json.load(open('geo.json')); S=.2; H,W=int(122.5/S)+1,int(119.5/S)+1; HOT=1.24  # copper at about 85C
-RS=[1.72e-8/35e-6*HOT,1.72e-8/15.2e-6*HOT,1.72e-8/15.2e-6*HOT,1.72e-8/35e-6*HOT]
+import os; IN=float(os.environ.get('INNER','30'))*1e-6   # inner copper: 30 = 1oz, 15.2 = 0.5oz
+RS=[1.72e-8/35e-6*HOT,1.72e-8/IN*HOT,1.72e-8/IN*HOT,1.72e-8/35e-6*HOT]
 def mask(net,l):
     m=np.zeros((H,W),bool)
     for n,k,o,hs in g['poly']:

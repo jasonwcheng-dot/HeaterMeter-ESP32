@@ -4,7 +4,7 @@ from matplotlib.path import Path
 import os
 g=json.load(open(sys.argv[1] if len(sys.argv)>1 else 'geo.json')); S=float(os.environ.get('S','.25')); H,W=int(122.5/S)+1,int(119.5/S)+1
 h=float(os.environ.get('AIRFLOW','10'))   # W/m2K per face, natural convection and radiation together
-k=390.; kf=.3; kx=.8; IN=float(os.environ.get('INNER','15.2'))*1e-6; t=[35e-6,IN,IN,35e-6]   # INNER=30 for 1oz inner copper
+k=390.; kf=.3; kx=.8; IN=float(os.environ.get('INNER','30'))*1e-6; t=[35e-6,IN,IN,35e-6]   # 30 = 1oz inner copper, 15.2 = 0.5oz
 z=[.21e-3,1.18e-3,.21e-3]; fr=[.105e-3,.695e-3,.695e-3,.105e-3]
 M=np.zeros((4,H,W),np.int32); ids={}
 for n,l,o,hs in g['poly']:

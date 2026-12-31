@@ -1,6 +1,6 @@
 # Schematic and layout checks
 
-Checks made on the draft schematic (factory-fitted power and small parts, the rest through-hole), then on the copper of the draft layout. **Nothing has been built, so none of this is a measurement.** Each result is one of:
+Checks made on the draft schematic (factory-fitted surface-mount parts, with the connectors, large capacitors, screen and buttons soldered by hand), then on the copper of the draft layout. **Nothing has been built, so none of this is a measurement.** Each result is one of:
 
 - **Simulated:** ngspice, in [sims.py](sims.py)
 - **Calculated:** worst-case arithmetic from datasheet limits, in [calcs.py](calcs.py), which reads its parts and connections from the schematic
@@ -87,7 +87,7 @@ Each part by itself, at 65°C inside the case. The next section heats everything
 | U4, 1.5A blower at full speed | 81°C | 125°C | 26% | Copper and holes under its heat pad |
 | D14, servo diode, servo stalled | 107°C | 150°C | 50% | Wide copper at its pads |
 | U12, USB-C chip at 3A | 80°C | 125°C | 25% | Wide copper on its heat pads |
-| Q1, weak supply | 127°C | 175°C | 56% | Uses a 1W allowance. The simulation shows 0.2W or less |
+| Q1, weak supply | 115°C | 175°C | 45% | Uses a 1W allowance. The simulation shows 0.2W or less |
 
 Most of these depend on datasheet figures for a standard test board, and a few on assumed ones, so they need measuring.
 
@@ -97,19 +97,20 @@ All of this is calculation or simulation on the board file's copper. The tools a
 
 | Check | Result | Limit |
 | --- | --- | --- |
-| KiCad rule check and comparison with the schematic | 0 errors, nothing unconnected. 7 warnings: 4 for labels under parts that overhang the edge, 1 for smaller holes than the library's under U12, 2 for USB data pads left unused on purpose | 0 errors |
-| Voltage lost in the copper, 21 power paths at 0.5 to 3A | 53mV at worst, in the servo's 5V. The blower's path at 2A loses 31mV from the fuse to the jack | |
-| Most current through one hole | 2.2A, in a 0.8mm hole | |
-| Temperature, everything on, 1.5A blower nonstop, 1oz inner copper | D6 109°C, U3 109°C, L2 98°C, probe area 71°C | 150, 125, 125°C |
-| The same, with three times the diode leakage and 20% less cooling | D6 121°C, U3 115°C, L2 105°C | 150, 125, 125°C |
-| That worse case with 0.5oz inner copper | D6 136°C, **U3 124°C** | 150, 125°C |
-| **Servo stalled and blower at its fuse limit, nonstop** | **D6 settles near 160°C, over its limit.** In the worse case its leakage grows with heat and never settles | Firmware must cut the servo within 1 second. The watchdog cuts both if the firmware stops |
-| Digital tracks against their edge speed | At most 0.56 of the length where reflections start to matter | 1 |
+| KiCad rule check and comparison with the schematic | 0 errors, nothing unconnected. 8 warnings: 4 for labels under parts that overhang the edge, 1 for a label line that crosses a pad, 1 for larger holes than the library's under U12, 2 for USB data pads left unused on purpose | 0 errors |
+| Voltage lost in the copper, 21 power paths at 0.5 to 3A | 73mV at worst, in the 15V supply from the fuse to Q1. The blower's path at 2A loses 37mV from its fuse to the jack | |
+| Most current through one hole | 1.0A, in a 0.4mm hole | |
+| Temperature, everything on, 1.5A blower nonstop, 1oz copper on all layers | D6 106°C, U3 106°C, L2 97°C, probe area 72°C | 150, 125, 125°C |
+| The same, with three times the diode leakage and 20% less cooling | D6 115°C, U3 111°C, L2 103°C | 150, 125, 125°C |
+| That worse case with 0.5oz inner copper | D6 127°C, U3 119°C | 150, 125°C |
+| **Servo stalled and blower at its fuse limit, nonstop** | **D4 settles near 144°C, U1 at 136°C and U3 at 134°C, over the chips' limit.** In the worse case leakage in D4 and D6 grows with heat and never settles | Firmware must cut the servo within 1 second. The watchdog cuts both if the firmware stops |
+| Digital tracks against their edge speed | At most 0.5 of the length where reflections start to matter | 1 |
 | I2C rise time | 0.26µs | 1µs |
-| Quiet tracks beside busy ones | At most 3.3mm within 1mm of each other | |
-| ESD, distance from a cable pin to its protection | 2 to 13mm, with a ground hole within 1.6mm | 16mm |
+| Quiet tracks beside busy ones | At most 5.5mm within 1mm of each other | |
+| ESD, distance from a cable pin to its protection | 2 to 11mm, with a ground hole within 1.6mm | 16mm |
 | Radiation from each converter's input loop at 3m | About 22dB below the FCC class B line | 6dB below |
 
+- **The screen is in the heat figures** as a cover that cuts the cooling of the board behind it to under a third.
 - **The radiation figure is an estimate of one source.** Cables usually radiate more than the board. Only a measurement can show that a finished unit meets a rule.
 - **Diode leakage is partly assumed.** The first temperature row takes 10mA at 125°C for our 15V. The maker's maximum is 30mA at 125°C, but at 60V. The worse case uses that figure. The ESP32 board is counted as 0.6W going into this board, also assumed.
 
@@ -129,30 +130,31 @@ Measured on the board file, against the limits JLCPCB publishes for a standard f
 | Holes in solder pads | None, except the heat pads under U1 to U4, U7 and U12 | |
 
 - **Heat pads:** the holes under those chips can draw solder away. Order them filled and capped if the price is right. Otherwise expect some voids.
-- **Factory parts** are all on the front. Three alignment marks are there for the machine. The USB-C jack overhangs the edge by 2.5mm, so ask the assembler whether the board needs rails.
+- **Factory parts** are all on the back of the unit, which is KiCad's front (F.Cu). Three alignment marks are there for the machine. No factory part is on the side with the screen. The USB-C jack overhangs the edge by 2.5mm, so ask the assembler whether the board needs rails.
 - **Check the placement preview before paying.** The rotations are KiCad's, and JLCPCB's library often turns the same part another way. Compare pin 1 and cathodes with the assembly drawing, first for U1 to U4, U7, U9, U10, U12, D1, D4, D6, D28, J1, Q3 and Q5 to Q7.
-- **Hand soldering:** all from the back, which has no parts. Each ground pin has four copper spokes, so use an iron with some power behind it. No part bodies overlap.
+- **Hand soldering:** the legs of the screen, buttons and power light are soldered from the parts side, where the nearest part is 1.6mm or more away. Use a fine tip there. The other joints are on the screen's side, and five of those parts sit under the screen, so [the order matters](../README.md#soldering-order). Ground pins have four copper spokes, so use an iron with some power behind it. No part bodies overlap.
+- **Bending:** pressing a button bends the board a little, which can crack ceramic capacitors. The nearest one, C46, is 1.8mm from SW4's leg. C64 is 1.4mm from the board's edge, so have the outline routed, not V-scored.
 - **Parts without a printed name** had no room for one. The assembly drawing names every part.
 
 ## Results by area
 
 | Area | Result | How |
 | --- | --- | --- |
-| KiCad rule check, and every pin against the intended design | 0 errors, 645 pins match | KiCad |
+| KiCad rule check, and every pin against the intended design | 0 errors, 680 pins match | KiCad |
 | Rail voltages, trip points and current limits with part tolerances | All inside limits | Calculated |
 | Power budget | 24.3W with a 1.5A blower and every other peak, from a 30W charger. A stalled servo on top makes 31W, and the charger could shut off | Calculated |
 | USB-C request | All four settings stay inside TI's ranges for 15V, at least 2A, up to 3A. A charger without 15V leaves the unit off | Calculated, needs a bench test |
 | Voltage and power in the resistors and capacitors | All inside limits. Highest capacitor is at 48% of its rated voltage in normal use and 78% with one fault | Calculated |
 | Electrolytic capacitor life at 65°C | 4.6 years of nonstop running | Calculated |
 | Logic levels between chips | At least 0.23V of margin | Calculated |
-| Start-up from 15V, and from 21V if the charger or U12 is faulty | All inside limits. Input current peaks at 1.2A from 15V and 1.5A from 21V, limit 3A. A 9V charger stays disconnected | Simulated |
+| Start-up from 15V, and from 21V if the charger or U12 is faulty | All inside limits. Input current peaks at 1.1A from 15V and 1.6A from 21V, limit 3A. A 9V charger stays disconnected | Simulated |
 | Weak chargers, 1A and 1.25A, with the blower at full | Q1 stays cool and the 5V supply holds, while the blower converter stops and restarts. The input sags to about 9V, so U12 may cut the power first (TI staff give about 11.5V for a sister chip), and the unit may restart over and over | Simulated without U12's cutoff, needs a bench test |
 | Converter switch failed short | Pin 5 reaches 13.0V with the 1.3µs that TI gives as typical, and 13.1V if the fuse takes 8µs. Limit 13.5V | Simulated |
 | Blower pin shorted to RJ45 pins 3, 6 and 7 | Every chip pin stays inside its limits | Simulated |
 | **RJ45 pin 5 shorted to ground** | **Pin 5 dips to -1.3V for a few microseconds. U4 is rated to -0.3V.** D8 and C23 are the protection TI recommends | Simulated, needs a bench test |
 | 1.7A blower switched on and off | Output rises by up to 0.19V, not enough to trip the fuse | Simulated |
 | 8kV ESD into probe, tach, servo and thermocouple pins | Chip pins stay inside limits | Simulated, simple clamp model |
-| Screen I2C edges | Under 1µs up to 200pF of cable at 100kHz | Simulated |
+| Screen I2C edges | Under 1µs with up to 200pF on the line at 100kHz. The screen is now on this board, with far less | Simulated |
 
 ## Bench only
 
@@ -167,6 +169,6 @@ Measured on the board file, against the limits JLCPCB publishes for a standard f
 
 ## Running them
 
-`layout/dump.py` reads the board file with KiCad's Python and writes `geo.json`. Then, in the same folder, `power.py`, `signals.py` and `heat.py` (`S=.5` for a quick run). Rerun them after any layout change.
+`layout/dump.py` reads the board file with KiCad's Python and writes `geo.json`. `layout/make.py` prints the manufacturing and assembly numbers, also with KiCad's Python. Then, in the same folder, `power.py`, `signals.py` and `heat.py` (`S=.5` for a quick run). Rerun them after any layout change.
 
 `python3 calcs.py` needs only Python. `python3 sims.py` needs ngspice and numpy, and takes about a minute. Add `ripple`, `start`, `steps`, `faults`, `esd` or `bus` to run one group.

@@ -1,4 +1,4 @@
-# Daughter board design (draft)
+# HeaterMeter ESP32 board (draft)
 
 **Status: draft schematic and draft PCB layout. Nothing here has been built or tested, so don't order boards from it yet.** Calculated and simulated values are marked.
 
@@ -8,18 +8,31 @@
 - [Checks and simulations](checks/README.md)
 - [Measurements for case designers](CASE.md)
 
-The ESP32-S3-DevKitC-1 plugs into this board. **It also fits backwards:** its USB plugs go at the end marked "USB END". The board holds the probe jacks, thermocouple socket, RJ45 jack, power supplies and safety cutoff.
+The ESP32-S3-DevKitC-1 plugs into this board. **It also fits backwards:** its USB plugs go at the end marked "USB END". Everything is on this one board: probe jacks, thermocouple socket, RJ45 jack, power supplies, safety cutoff, screen, buttons and buzzer. The screen, the four buttons and the power light are on the front, facing the user. Every other part is on the back.
+
+The KiCad files are still called "heatermeter-daughter", from when the screen and buttons were on a second board.
 
 ## Partly assembled
 
-The factory fits the small surface-mount parts. Builders solder everything else, and all of that is through-hole.
+The factory fits 214 parts, nearly all surface-mount and all on the back. The builder solders the last 28, which are all through-hole.
 
-- **Factory:** the USB-C jack and its 15V request circuit, both power converters, the two probe converters, the three electronic fuses, the surge clamps and the small transistors, with the small parts next to them. The smallest is 0603 (1.6 x 0.8mm).
-- **Builder:** the other connectors, the large capacitors, the logic chips and every other part. The "Soldered by" column of the [parts list](kicad/bom.csv) says which is which. It gives JLCPCB's part numbers for the factory's share, and the exact number to use at Digi-Key, Mouser or a US assembler.
+- **Factory:** the USB-C jack and every chip, resistor, small capacitor, diode, transistor and coil. The smallest is 0603 (1.6 x 0.8mm).
+- **Builder:** the ESP32 sockets, the other jacks, the large capacitors, the fuse clips, RT1, the power light, the buzzer, the contrast control, the buttons and the screen.
 
-The 2N3904's legs (Q2, Q4) are spread to a 2.54mm hole spacing. Buy the version with formed leads, or bend them gently.
+The "Soldered by" column of the [parts list](kicad/bom.csv) says which is which. It gives JLCPCB's part numbers for the factory's share, and the number to use at Digi-Key, Mouser or a US assembler.
 
-Two ready-made parts remain: the ESP32 board and the thermocouple socket. An earlier all-surface-mount version is in the Git history at commit `4e1ca78`.
+### Soldering order
+
+The screen covers the joints of C6, C8, C9, C19 and the buzzer, so it goes on last.
+
+1. **Sockets for the ESP32 board.** Plug the board into them while you solder, so that they stay straight, then take it out.
+2. **Buttons,** on the front. Their joints are on the back, and those of SW3 and SW4 are between the two sockets.
+3. **Everything else on the back,** low parts first, and the power light on the front. Each large capacitor's "+" is printed on the board.
+4. **Trim every leg to 3mm or less.** The buzzer's are about 13mm long.
+5. **Check it without the screen:** no solder bridges, and 15V, 5V and 3.3V at the test points with a current-limited supply.
+6. **Screen,** on four 6mm nylon standoffs with M2 screws. Put its 16-pin header in first and solder it last. RV1, on the back, sets the contrast.
+
+Two earlier versions are in the Git history: all surface-mount at `4e1ca78`, and mostly through-hole with a separate front panel at `ea1623a`.
 
 ## Blocks
 
@@ -33,11 +46,12 @@ Two ready-made parts remain: the ESP32 board and the thermocouple socket. An ear
 | Blower supply | TI TPS54331 (U3) | 4.8 to 11.4V, 1.5A. Stops when the 15V rail falls below about 9V, so a weak charger can't take the ESP32 board down with it |
 | Blower electronic fuse | TI TPS259631 (U4) | Cuts off at about 12.6V, limits to 1.7A. Retries by itself after a short, so the firmware must turn it off |
 | Servo electronic fuse | TI TPS259631 (U7) | Limits to 1A, and retries like U4. D14 blocks 12V coming back from the cable |
-| Watchdog | CD74HC123E, SN74HC08N | Turns the blower and servo off if the firmware stops |
+| Watchdog | CD74HC123M, 74HC08D | Turns the blower and servo off if the firmware stops |
 | Thermocouple | Second ADS1115 (U10), RT1 | Read directly, without an amplifier. RT1 measures the socket's own temperature |
 | Analog inputs | 2 x TI ADS1115 (U9, U10) | Eight inputs, listed below |
-| Panel power | F2, 0.5A resettable fuse | Screen and buzzer |
-| ESD protection | SMAJ16CA, SMF16CA, SMBJ13A, BAT85 | At every connector that leaves the case |
+| Screen | Newhaven NHD-0216K1Z, 16 x 2 characters (DS1), PCF8574 (U13) | 5V, on its own I2C bus at address 0x27. The common 80 x 36mm screens have the same size and pins |
+| Screen power | F2, 0.5A resettable fuse | 4.7 to 5.5V at the screen. It is taken before D5, because after D5 the voltage could be too low for the screen |
+| ESD protection | SMAJ16CA, SMF16CA, SMBJ13A, BAT43W | At every connector that leaves the case |
 
 The AD8495 thermocouple amplifier of the v4.3 was dropped because every version was out of stock until at least February 2027.
 
@@ -48,9 +62,10 @@ The AD8495 thermocouple amplifier of the v4.3 was dropped because every version 
 - **Backup for the USB-C chip:** Infineon CYPD3177. Resistors set it to 15V without programming, and it was well stocked at Mouser, Digi-Key and LCSC. It isn't a drop-in part: it needs an external power switch and a new layout around the jack.
 - The Omega thermocouple socket comes in packs of five. SparkFun sells single ones (PRT-13612).
 - **Thin factory stock:** LCSC, JLCPCB's parts supplier, listed only a few hundred TPS25730D (Mouser and Digi-Key each had about 5,000), and its TVS2200 page read out of stock. Digi-Key had the TVS2200. JLCPCB can also order parts from outside distributors, which adds two to four weeks. Check all three before ordering.
-- **About $110 each for five units, or $95 each for ten** (estimate, within about 15%). That covers every part on the board including the ESP32 board and thermocouple socket, the bare board, and JLCPCB's assembly fees and factory parts. It leaves out the front panel, case, charger, shipping, tax and duty.
-- JLCPCB's assembly fee is mostly fixed, about $75 to $85 an order, so it falls from about $16 a unit at five to $9 at ten.
-- Automotive grades are used where a stocked part cost about the same: the coils (L1 to L3), the builder's 1µF and 4.7µF ceramic capacitors, and F2 are AEC-Q200.
+- **About $135 each for five units, or $110 each for ten** (estimate, within about 15%). That covers every part including the screen, buttons and ESP32 board, the bare board, and JLCPCB's assembly fees. It leaves out the case, charger, shipping, tax and duty. LCSC pages gave volume prices, so the small-order prices are estimated from those.
+- That uses JLCPCB's Economic assembly, which this board fits: one side, four layers, 1.6mm thick, 50 boards at most. Standard assembly would make it about $150 or $115.
+- JLCPCB's assembly fee is mostly fixed, about $145 an order. Most of that is $3.07 for each of the 34 part types that it doesn't keep loaded on its machines.
+- Automotive grades are used where a stocked part cost about the same. The coils (L1 to L3) are AEC-Q200.
 
 ## Connectors
 
@@ -62,9 +77,8 @@ The jacks are chosen to take cable pulls through soldered legs or the case, not 
 | Damper | RJ45 without magnetics, Amphenol RJHSE-5380, with two locating posts and two soldered shield legs. Marked "DAMPER" on the front and "NOT ETHERNET" on the back, so print that warning on the case too |
 | Thermocouple pit probe | Miniature type K socket, PCC-SMP style as on the v4.3. Pads for an optional screw terminal |
 | Thermistor pit probe, food 1, 2 and 3 | 2.5mm jacks, Same Sky MJ1-2502, with a threaded metal neck and nut. The nut clamps the jack to the case wall, which should be about 1.4mm thick there. The wall needs an open slot or a loose panel, so that the necks can enter |
-| Screen, buttons and buzzer | 2 x 7 pin header to the front panel |
 
-For the front panel's buttons, use sealed ones: E-Switch TL6300AF260QP (IP67, rated for 10 million presses) or Omron B3W-4055 (IP67, 1 million). They fit the same holes.
+The buttons are sealed E-Switch TL6300AF260QP (IP67, rated for 10 million presses). Two plastic pegs under each one take the sideways push.
 
 ### RJ45
 
@@ -79,7 +93,7 @@ For the front panel's buttons, use sealed ones: E-Switch TL6300AF260QP (IP67, ra
 | 7 | Unused | Blower speed signal (tach) |
 | 8 | Unused | Servo ground |
 
-**Two reserve links, not fitted.** They are bare holes for a later cable revision and change nothing until someone solders a wire in.
+**Two reserve links, not fitted.** They are empty 1206 pads for a later cable revision and change nothing until someone solders a link across. Use a 0 ohm link rated for 2A or a short wire.
 
 | Link | If fitted | Gives up |
 | --- | --- | --- |
@@ -126,7 +140,7 @@ Left alone: 0, 3, 45 and 46 (startup settings), 35 to 37 (used by the memory), 3
 
 ## Blower supply (calculated)
 
-The converter holds its feedback pin at 0.8V. Four 0.1% resistors set the output: 10k from output to feedback, 887 ohms from feedback to ground, and 4.98k in total from feedback to the PWM pin.
+The converter holds its feedback pin at 0.8V. Four 0.1% resistors and one 1% resistor set the output: 10k from output to feedback, 1k (with 7.5k across it, 882 ohms together) from feedback to ground, and 4.98k in total from feedback to the PWM pin.
 
 | PWM signal | Blower voltage |
 | --- | --- |
@@ -153,7 +167,7 @@ The aim is that the unit survives occasional rain without a sealed case. It isn'
 - **Case:** hood over the jacks, jacks facing sideways or down, drain hole at the lowest point, board raised off the floor, and a loop in each cable below its jack.
 - **Coating:** conformal coating everywhere except the connectors, buttons and ESP32 board.
 - **Shorts:** every RJ45 pin is designed to survive a steady short to the blower voltage or to ground.
-- **ESD:** target of 8kV contact and 15kV air (IEC 61000-4-2). The front panel wires have no clamps because they stay inside the case.
+- **ESD:** target of 8kV contact and 15kV air (IEC 61000-4-2). The buttons and screen have no clamps of their own. The case must keep fingers off their pins, so use plastic button caps.
 - **Wet probe jacks give false readings.** They read too hot. An unplugged or broken probe with a wet jack can look like a real, cooler temperature.
 
 ## What the firmware must do
@@ -173,14 +187,14 @@ The breadboard firmware doesn't do these yet. **Don't connect a blower until it 
 10. Hold the blower to 1.2A on average, and allow 1.5A only for short bursts. 1.5A is the RJ45's full rating near room temperature.
 11. Read the thermocouple and its socket temperature, and correct for the converter's input resistance (reads 0.62% low).
 12. Offer a one-time thermocouple zero: short the socket, then store the offset. Without it the reading can be off by up to 4.6°C (8°F).
-13. Run the blower voltage PWM at 20kHz or more, and move the screen to its own I2C bus.
+13. Run the blower voltage PWM at 20kHz or more, and move the screen to its own I2C bus (GPIO 41 and 42, address 0x27), the buzzer to GPIO 40. The breadboard firmware still uses the breadboard pins.
 
 ## Layout rules
 
 1. Keep the thermocouple socket and RT1 together, at least 60mm from the converters, with no power current flowing under them.
 2. Keep U12, J1, D1 and C55 together at the board edge, with wide copper on the jack's power pins and U12's heat pads.
-3. Put C16, C64 and D6 right at U3, and C7, C59 and D4 right at U1, each in a small loop with short wide copper. Give D4 and D6 a copper area on the front at their cathode pads, at least 0.7 square cm, and about eight holes to the ground layer at the other pad. Larger switching copper would cool a little better and radiate more. Keep the feedback and COMP parts close to the chip and away from the coil. Put D8 and C23 right at U4's output.
-4. Cut the board away under the ESP32's antenna, and keep copper off every layer around the cutout.
+3. Put C16, C64 and D6 right at U3, and C7, C59 and D4 right at U1, each in a small loop with short wide copper. Give D4 and D6 a copper area on their own side at their cathode pads, at least 0.7 square cm, and about eight holes to the ground layer at the other pad. Larger switching copper would cool a little better and radiate more. Keep the feedback and COMP parts close to the chip and away from the coil. Put D8 and C23 right at U4's output.
+4. Cut the board away under the ESP32's antenna, and keep copper off every layer around the cutout, about 8mm to each side at the board's edge.
 5. Keep cable ground separate from board ground except at R200.
 6. Give U2, U4 and U7 wide copper at their pins, and U1 and U3 copper and holes under their heat pads.
 7. Print each connector's function on the board.
@@ -194,19 +208,21 @@ The breadboard firmware doesn't do these yet. **Don't connect a blower until it 
 
 | Layer | Copper assumed | Use |
 | --- | --- | --- |
-| Front | 1oz | Parts, signals, power areas |
+| Back of the unit (KiCad F.Cu) | 1oz | Factory parts, signals, power areas |
 | Inner 1 | 1oz | Ground, unbroken except for holes |
 | Inner 2 | 1oz | Power areas and ground |
-| Back | 1oz | Signals, power areas, ground |
+| Front of the unit (KiCad B.Cu) | 1oz | Screen, buttons, signals, power areas, ground |
 
-The checks assume 0.21mm between the front and the ground layer, as in JLCPCB's standard four-layer build. **Choose 1oz inner copper when ordering.** The standard is 0.5oz, which costs less but leaves U3 almost no margin in the worst simulated case ([checks](checks/README.md#on-the-layout)).
+The checks assume 0.21mm between the parts side and the ground layer, as in JLCPCB's standard four-layer build. **Choose 1oz inner copper when ordering.** The standard is 0.5oz, which costs less but leaves U3 much less margin in the worst simulated case ([checks](checks/README.md#on-the-layout)).
 
 ## Still open
 
 - **ESP32 board heat.** The N16R8's module is rated to 65°C air, or 85°C with an error-correction setting for its PSRAM. This firmware doesn't use PSRAM. Measure the temperature inside the case.
+- **Screen heat.** The screen is rated to 70°C, and the 5V supply sits behind it. Measure its temperature in the closed case.
+- **Antenna.** Its range next to this board's copper has not been measured.
 - **RJ45 current.** Old dampers return blower and servo current through pin 4 alone. That can pass the jack's 1.5A rating until the firmware turns the servo off.
 - **Shielded cable.** If the damper end also joins the shield to ground, the shield carries blower current. Use unshielded cable, or join the shield at one end only.
-- **Footprints:** compare the probe jack and thermocouple socket with real parts on a 1:1 print. `kicad/tools/make_footprints.py` writes the ones KiCad doesn't have.
+- **Footprints:** compare the probe jack, thermocouple socket, screen and buttons with real parts on a 1:1 print. `kicad/tools/make_footprints.py` writes the ones KiCad doesn't have.
 - **Bench tests:** listed in [checks](checks/README.md#bench-only).
 
 ## Changing the schematic

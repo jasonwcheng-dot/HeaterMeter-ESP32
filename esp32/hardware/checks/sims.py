@@ -66,7 +66,7 @@ R93b l3x v15 0.028
 C93 qd c93 20p
 R93c c93 v15 20
 R93a qd v15 2k
-Rcu1 v15 v15a 14m
+Rcu1 v15 v15a 3m
 Lcu1 v15a v15b 3n IC={i5 * d5}
 {bulk(6, 'v15b', vin)}{big(7, 'v15b', vin, 10e-6)}{bulk(15, 'v15', vin)}{big(16, 'v15', vin, 10e-6)}
 {buck('5', 'v15b', 'sw5', 'raw5', d5, F, L, i5, 0, rds)}{buck('b', 'v15', 'swb', 'rawb', db, F * 1.04, L, iblow, .37, rds)}
