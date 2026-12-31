@@ -20,3 +20,6 @@ save('Texas_WQFN-38_6x4',[(bx(-3,3,-2,2,0,.8),K)])
 save('Diodes_PowerDI-5',[(bx(-1.9,2.75,-2,2,.05,1.15),K),(bx(-3.25,-1.9,-1.5,1.5,0,.25),G),(bx(2.6,3.25,-1.4,-.4,0,.25),G),(bx(2.6,3.25,.4,1.4,0,.25),G)])
 can=lambda d,p,h: [(cq.Workplane('XY').circle(d/2).extrude(h).translate((p/2,0,0)),(.15,.2,.35))]
 save('Panasonic_FR_10x14',can(10,5,14)); save('Panasonic_FR_6.3x12.7',can(6.3,2.5,12.7))      # greatest seated heights; KiCad's own models are lower
+save('LCD_16x2_80x36mm',[(bx(-8,72,-2.5,33.5,6,7.6),P),(bx(-3.5,67.5,3,28,7.6,16.5),K),(bx(-.3,64.3,8.2,22.7,16.5,16.6),(.25,.35,.95)),(bx(-1.27,39.4,-1.27,1.27,0,6),K)]+[(bx(x-2,x+2,y-2,y+2,0,6),W) for x in(-5.5,69.5) for y in(0,31)])   # *
+save('ESwitch_TL6300',[(bx(.25,12.25,-3.5,8.5,0,3.9),K),(cq.Workplane('XY').circle(3.4).extrude(3.4).translate((6.25,-2.5,3.9)),(.3,.3,.3))])      # body height *; the tip is at 7.3
+save('Bourns_3386P',[(bx(-4.83,4.79,-7.36,2.27,0,4.8),(.1,.3,.7))])

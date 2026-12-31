@@ -23,6 +23,7 @@ for x,y,d in hol:
     i,j=min(H-1,int(round(y/S))),min(W-1,int(round(x/S))); ar=np.pi*d*.02e-6*1e0
     for l in range(3): link(idx[l,i,j:j+1],idx[l+1,i,j:j+1],np.array([k*ar/z[l]]))
 d=np.zeros(N); d[idx[0].ravel()]=h*a; d[idx[3].ravel()]=h*a
+sc=float(os.environ.get('SCREEN','3')); d[idx[3,int(80.5/S):int(117/S),int(19.5/S):int(100/S)].ravel()]=min(h,sc)*a   # the screen covers this part of the user's side, 6mm away
 A=sp.coo_matrix((np.concatenate(V),(np.concatenate(R),np.concatenate(C))),shape=(N,N)).tocsr()+sp.diags(d); ml=pyamg.smoothed_aggregation_solver(A,max_coarse=500)
 pads={}
 for r,p,n,x,y,dr in g['pads']: pads.setdefault(r,[]).append((p,x,y))
