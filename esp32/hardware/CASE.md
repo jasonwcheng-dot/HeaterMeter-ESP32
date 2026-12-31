@@ -32,7 +32,7 @@ Millimetres, seen from the front (parts) side. X runs right and Y runs up from t
 \* Estimated. Measure the real part first.
 
 - The probe jacks' necks are held by a nut on the outside, so the wall there should be about 1.4 thick, with an open slot or loose panel so the necks can go in.
-- The ESP32 board's own USB plugs face the bottom edge, at about Y 49 and 11 above the board. Leave room for a plug if you want to load firmware without opening the case, and for a finger on its BOOT and RESET buttons.
+- The ESP32 board's own USB plugs face the bottom edge, at about Y 49. Their centers are about 14 above the board. Leave room for a plug if you want to load firmware without opening the case, and for a finger on its BOOT and RESET buttons.
 - Let warm air out above the lower left quarter. The hottest parts, U3 and D6, are there, and the heat figures assume free air at 65°C at most.
 
 ## Rain

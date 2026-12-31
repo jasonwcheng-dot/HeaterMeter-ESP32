@@ -98,12 +98,12 @@ All of this is calculation or simulation on the board file's copper. The tools a
 | Check | Result | Limit |
 | --- | --- | --- |
 | KiCad rule check and comparison with the schematic | 0 errors, nothing unconnected. 7 warnings: 4 for labels under parts that overhang the edge, 1 for smaller holes than the library's under U12, 2 for USB data pads left unused on purpose | 0 errors |
-| Voltage lost in the copper, 21 power paths at 1 to 3A | 53mV at worst, in the servo's 5V. The blower's path at 2A loses 31mV from the fuse to the jack | |
+| Voltage lost in the copper, 21 power paths at 0.5 to 3A | 53mV at worst, in the servo's 5V. The blower's path at 2A loses 31mV from the fuse to the jack | |
 | Most current through one hole | 2.2A, in a 0.8mm hole | |
 | Temperature, everything on, 1.5A blower nonstop, 1oz inner copper | D6 109°C, U3 109°C, L2 98°C, probe area 71°C | 150, 125, 125°C |
 | The same, with three times the diode leakage and 20% less cooling | D6 121°C, U3 115°C, L2 105°C | 150, 125, 125°C |
 | That worse case with 0.5oz inner copper | D6 136°C, **U3 124°C** | 150, 125°C |
-| **Servo stalled and blower at its fuse limit, nonstop** | **D6 would pass 200°C.** Its leakage grows with heat and never settles | Firmware must cut the servo within 1 second. The watchdog cuts both if the firmware stops |
+| **Servo stalled and blower at its fuse limit, nonstop** | **D6 settles near 160°C, over its limit.** In the worse case its leakage grows with heat and never settles | Firmware must cut the servo within 1 second. The watchdog cuts both if the firmware stops |
 | Digital tracks against their edge speed | At most 0.56 of the length where reflections start to matter | 1 |
 | I2C rise time | 0.26µs | 1µs |
 | Quiet tracks beside busy ones | At most 3.3mm within 1mm of each other | |
@@ -124,14 +124,15 @@ Measured on the board file, against the limits JLCPCB publishes for a standard f
 | Narrowest track | 0.2mm | 0.09mm |
 | Copper to copper | 0.25mm around the copper areas, 0.19mm between tracks, 0.12mm at the USB-C jack and U12 | 0.09mm |
 | Copper to the board's edge | 0.3mm | 0.2mm |
-| Copper ring around a part's hole | 0.15mm at the USB-C jack, more elsewhere | 0.15mm |
+| Copper ring around a part's hole | 0.15mm at the USB-C jack, more elsewhere. The heat-pad holes under U12 have 0.1mm | 0.15mm |
 | Printed text | 1.0mm high, 0.15mm lines | 1.0mm, 0.15mm |
 | Holes in solder pads | None, except the heat pads under U1 to U4, U7 and U12 | |
 
 - **Heat pads:** the holes under those chips can draw solder away. Order them filled and capped if the price is right. Otherwise expect some voids.
-- **Factory parts** are all on the front. Three alignment marks are there for the machine. The USB-C jack overhangs the edge by 2.6mm, so ask the assembler whether the board needs rails.
+- **Factory parts** are all on the front. Three alignment marks are there for the machine. The USB-C jack overhangs the edge by 2.5mm, so ask the assembler whether the board needs rails.
+- **Check the placement preview before paying.** The rotations are KiCad's, and JLCPCB's library often turns the same part another way. Compare pin 1 and cathodes with the assembly drawing, first for U1 to U4, U7, U9, U10, U12, D1, D4, D6, D28, J1, Q3 and Q5 to Q7.
 - **Hand soldering:** all from the back, which has no parts. Each ground pin has four copper spokes, so use an iron with some power behind it. No part bodies overlap.
-- **Parts without a printed name** had no room for one. The assembly drawing shows every part.
+- **Parts without a printed name** had no room for one. The assembly drawing names every part.
 
 ## Results by area
 

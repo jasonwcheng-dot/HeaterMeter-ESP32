@@ -8,7 +8,7 @@
 - [Checks and simulations](checks/README.md)
 - [Measurements for case designers](CASE.md)
 
-The ESP32-S3-DevKitC-1 plugs into this board. The board holds the probe jacks, thermocouple socket, RJ45 jack, power supplies and safety cutoff.
+The ESP32-S3-DevKitC-1 plugs into this board. **It also fits backwards:** its USB plugs go at the end marked "USB END". The board holds the probe jacks, thermocouple socket, RJ45 jack, power supplies and safety cutoff.
 
 ## Partly assembled
 
@@ -84,7 +84,7 @@ For the front panel's buttons, use sealed ones: E-Switch TL6300AF260QP (IP67, ra
 | Link | If fitted | Gives up |
 | --- | --- | --- |
 | R201 | Pin 2 also carries blower +, so two contacts share the current. It comes after the blower fuse | Pin 2 as a spare |
-| R202 | Pin 1 becomes another ground | 4-wire fan speed control |
+| R202 | Pin 1 becomes another ground. Its track carries about 1A, so widen it first in a board meant for more | 4-wire fan speed control |
 
 **Never fit them with an RDTC damper.** Those wire food probes to pins 1 and 2 and a thermocouple signal to pin 7, so R201 would put blower voltage on a probe. The damper cable needs matching wires, and the blower fuse limit (R22) stays at 1.7A until it is changed too.
 
