@@ -22,10 +22,10 @@ C41,EEU-FR1H470,47u 50V,back,94.6,100.9,65.6,71.9,12.7
 F1,0218005.MXP,5A slow 5x20mm,back,16.2,37.2,6.7,12.8,8.0
 BZ1,PS1240P02BT,4kHz piezo,back,84.8,96.8,95.0,107.0,6.5
 J7,PCC-SMP-K-5,Type K miniature socket,back,103.0,123.4,75.9,92.1,6.5
-J4,MJ1-2502,Pit probe / Food 1 / Food 2 / Food 3,back,107.3,123.3,26.5,33.5,6.0
-J3,MJ1-2502,Pit probe / Food 1 / Food 2 / Food 3,back,107.3,123.3,13.5,20.5,6.0
-J6,MJ1-2502,Pit probe / Food 1 / Food 2 / Food 3,back,107.3,123.3,52.5,59.5,6.0
-J5,MJ1-2502,Pit probe / Food 1 / Food 2 / Food 3,back,107.3,123.3,39.5,46.5,6.0
+J4,MJ1-2502,Pit probe / Food 1 / Food 2 / Food 3,back,107.3,123.3,26.5,33.5,9.5
+J3,MJ1-2502,Pit probe / Food 1 / Food 2 / Food 3,back,107.3,123.3,13.5,20.5,9.5
+J6,MJ1-2502,Pit probe / Food 1 / Food 2 / Food 3,back,107.3,123.3,52.5,59.5,9.5
+J5,MJ1-2502,Pit probe / Food 1 / Food 2 / Food 3,back,107.3,123.3,39.5,46.5,9.5
 RV1,3386P-1-103LF,10k contrast,back,9.7,19.3,109.6,119.3,4.8
 L3,SRP1038A-100M,10uH 7.5A,back,21.2,33.2,86.8,96.8,4.0
 L1,SRP1038A-100M,10uH 7.5A,back,53.8,65.8,93.8,103.8,4.0
