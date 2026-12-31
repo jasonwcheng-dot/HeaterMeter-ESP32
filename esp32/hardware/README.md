@@ -25,12 +25,13 @@ The "Soldered by" column of the [parts list](kicad/bom.csv) says which is which.
 
 The screen covers the joints of C6, C8, C9, C19 and the buzzer, so it goes on last.
 
-1. **Sockets for the ESP32 board.** Plug the board into them while you solder, so that they stay straight, then take it out.
-2. **Buttons,** on the front. Their joints are on the back, and those of SW3 and SW4 are between the two sockets.
-3. **Everything else on the back,** low parts first, and the power light on the front. Each large capacitor's "+" is printed on the board.
-4. **Trim every leg to 3mm or less.** The buzzer's are about 13mm long.
-5. **Check it without the screen:** no solder bridges, and 15V, 5V and 3.3V at the test points with a current-limited supply.
-6. **Screen,** on four 6mm nylon standoffs with M2 screws. Put its 16-pin header in first and solder it last. RV1, on the back, sets the contrast.
+1. **Buttons,** on the front. Their joints are on the back, and those of SW3 and SW4 end up between the two sockets.
+2. **Sockets for the ESP32 board.** Plug the board into them while you solder, so that they stay straight, then take it out.
+3. **Power light (D3),** on the front, before C41 on the back.
+4. **Everything else on the back,** low parts first. Each large capacitor's "+" is printed on the board.
+5. **Trim the legs to 2mm or less where the screen will sit,** and to 3mm elsewhere. The buzzer's are about 13mm long.
+6. **Check it without the screen.** Look for solder bridges. With the ESP32 board still out, feed 15V from a current-limited supply into TP1 (+) and TP7 (ground), and check 15V at TP2 and about 4.7V at TP6. Then switch off, plug the ESP32 board in, switch on and check 3.3V at TP4. This skips F1 and the USB-C circuit, so test those afterwards with a charger.
+7. **Screen,** on four 6mm nylon standoffs with M2 screws. Put its 16-pin header in first and solder it last. RV1, on the back, sets the contrast.
 
 Two earlier versions are in the Git history: all surface-mount at `4e1ca78`, and mostly through-hole with a separate front panel at `ea1623a`.
 
@@ -43,7 +44,7 @@ Two earlier versions are in the Git history: all surface-mount at `4e1ca78`, and
 | Input noise filter | L3, 10µH | Keeps the converters' switching noise off the supply wires |
 | 5V supply | TI TPS54331 (U1) | 5.2V before the fuse and diode, about 4.7V at the ESP32 board. Starts once the 15V rail passes about 7V |
 | 5V electronic fuse | TI TPS259631 (U2) | Cuts off at about 6.3V, limits to 1.2A. D5 blocks power coming back from the ESP32 board |
-| Blower supply | TI TPS54331 (U3) | 4.8 to 11.4V, 1.5A. Stops when the 15V rail falls below about 9V, so a weak charger can't take the ESP32 board down with it |
+| Blower supply | TI TPS54331 (U3) | 4.8 to 11.5V, 1.5A. Stops when the 15V rail falls below about 9V, so a weak charger can't take the ESP32 board down with it |
 | Blower electronic fuse | TI TPS259631 (U4) | Cuts off at about 12.6V, limits to 1.7A. Retries by itself after a short, so the firmware must turn it off |
 | Servo electronic fuse | TI TPS259631 (U7) | Limits to 1A, and retries like U4. D14 blocks 12V coming back from the cable |
 | Watchdog | CD74HC123M, 74HC08D | Turns the blower and servo off if the firmware stops |
@@ -74,7 +75,7 @@ The jacks are chosen to take cable pulls through soldered legs or the case, not 
 | Connector | Type |
 | --- | --- |
 | Power | USB-C, GCT USB4085. All its contacts and its four shell legs are soldered through the board. The charger must offer 15V at 2A or more. One without 15V leaves the unit off. One with 15V below 2A may start it, but can shut off under load. There is no plain 12V input |
-| Damper | RJ45 without magnetics, Amphenol RJHSE-5380, with two locating posts and two soldered shield legs. Marked "DAMPER" on the front and "NOT ETHERNET" on the back, so print that warning on the case too |
+| Damper | RJ45 without magnetics, Amphenol RJHSE-5380, with two locating posts and two soldered shield legs. Marked as a damper port and "NOT ETHERNET" on both sides of the board. Print that on the case too |
 | Thermocouple pit probe | Miniature type K socket, PCC-SMP style as on the v4.3. Pads for an optional screw terminal |
 | Thermistor pit probe, food 1, 2 and 3 | 2.5mm jacks, Same Sky MJ1-2502, with a threaded metal neck and nut. The nut clamps the jack to the case wall, which should be about 1.4mm thick there. The wall needs an open slot or a loose panel, so that the necks can enter |
 
@@ -144,7 +145,7 @@ The converter holds its feedback pin at 0.8V. Four 0.1% resistors and one 1% res
 
 | PWM signal | Blower voltage |
 | --- | --- |
-| 0V | 11.4V, 11.9V at most with part tolerances |
+| 0V | 11.5V, 11.9V at most with part tolerances |
 | 3.3V | 4.8V |
 
 The electronic fuse trips between 12.2V and 12.9V. The firmware measures the real voltage and corrects it.
@@ -191,7 +192,7 @@ The breadboard firmware doesn't do these yet. **Don't connect a blower until it 
 
 ## Layout rules
 
-1. Keep the thermocouple socket and RT1 together, at least 60mm from the converters, with no power current flowing under them.
+1. Keep the thermocouple socket and RT1 together, at least 45mm from the converters' coils and chips, with no power current flowing under them.
 2. Keep U12, J1, D1 and C55 together at the board edge, with wide copper on the jack's power pins and U12's heat pads.
 3. Put C16, C64 and D6 right at U3, and C7, C59 and D4 right at U1, each in a small loop with short wide copper. Give D4 and D6 a copper area on their own side at their cathode pads, at least 0.7 square cm, and about eight holes to the ground layer at the other pad. Larger switching copper would cool a little better and radiate more. Keep the feedback and COMP parts close to the chip and away from the coil. Put D8 and C23 right at U4's output.
 4. Cut the board away under the ESP32's antenna, and keep copper off every layer around the cutout, about 8mm to each side at the board's edge.

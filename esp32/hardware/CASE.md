@@ -21,12 +21,12 @@ Millimetres, **seen from the user's side with the screen at the top**. X runs ri
 
 | Part | Center | Size and height above the board |
 | --- | --- | --- |
-| Screen, DS1 | X 59.8, Y 99.0 | Circuit board 80 x 36. The visible area is about 64.5 x 14.5, centered near X 59.8, Y 99.1*. Face about 16.7 up |
+| Screen, DS1 | X 59.8, Y 99.0 | Circuit board 80 x 36. The visible area is about 64.5 x 16.4, centered near X 59.8, Y 99.1*. Face about 16.7 up |
 | Left, SW1 | X 38.3, Y 45.0 | 12 x 12 button, tip at 7.3 |
 | Right, SW2 | X 81.3, Y 45.0 | same |
 | Up, SW3 | X 59.8, Y 62.0 | same |
 | Down, SW4 | X 59.8, Y 28.0 | same |
-| Power light, D3 | X 90.5, Y 68.0 | 3 across, about 8.4 high. It can stand taller, or use a light pipe |
+| Power light, D3 | X 90.7, Y 68.0 | 3 across, about 8.4 high. It can stand taller, or use a light pipe |
 
 - **Print loose caps for the buttons.** A cap has to bridge from the button's tip at 7.3 to the outside of the wall, so about 11 to 13 long. Give each a flange inside so it can't fall out, and use plastic, not metal.
 - **Rain:** put a clear window over the screen and seal its edges. A thin flexible skin over the caps keeps drips out.
@@ -39,7 +39,7 @@ Millimetres, **seen from the user's side with the screen at the top**. X runs ri
 | --- | --- | --- | --- | --- | --- |
 | USB-C power, J1 | Left | Y 22.0 | 1.7 | 9.0 wide, 3.4 high | 2.5 |
 | Damper RJ45, J2 | Left | Y 44.4 | 7.8 | 16.5 wide, 15.5 high | 0.5 |
-| Pit probe, J3 | Right | Y 17.0 | about 3* | 7.0 wide, about 6 high*, 4 wide threaded neck | 3.8 |
+| Pit probe, J3 | Right | Y 17.0 | 5.5 | 7.0 wide, 9.5 high, 4 wide threaded neck | 3.8 |
 | Food 1, J4 | Right | Y 30.0 | same | same | same |
 | Food 2, J5 | Right | Y 43.0 | same | same | same |
 | Food 3, J6 | Right | Y 56.0 | same | same | same |

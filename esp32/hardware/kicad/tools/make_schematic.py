@@ -137,7 +137,7 @@ tp(s, 300, 228, ["5V_RAW", "+5V", "GND"]); s.note(20, 215, "On above 4.4V, off a
 
 # ---------------------------------------------------------------- 3 blower
 s = Sheet(D, "3-blower-supply", "3 Blower supply and safety cutoff", 4)
-s.frame(10, 10, 400, 122, "Blower converter, 4.8 to 11.4V", "The PWM signal pulls the output down: 0V gives 11.4V, 3.3V gives 4.8V. The factory solders U3 and its small parts.")
+s.frame(10, 10, 400, 122, "Blower converter, 4.8 to 11.5V", "The PWM signal pulls the output down: 0V gives 11.5V, 3.3V gives 4.8V. The factory solders U3 and its small parts.")
 buck(s, 124, 50, "V15", "SWB", "B", ("C65", "C66", "C67"), "R91", "180k 1%", "EN_B"); s.column(88, 82, ["V15", smd("R", "R92", "330k 1%"), "EN_B", smd("R", "R93", "47k 1%"), "GND"]); s.note(78, 122, "Blower stops below 9V, so a weak charger can't pull the rest down.")
 s.column(22, 32, ["V15", BULK(), "GND"]); s.column(44, 32, ["V15", smd("C", r("C"), "10u 50V X5R"), "GND"]); s.column(66, 32, ["V15", smd("C", "C64", "10u 50V X5R"), "GND"])
 s.column(196, 82, ["SWB", CATCH(), "GND"])
