@@ -1,6 +1,6 @@
 # Daughter board design (draft)
 
-**Status: draft schematic. There is no PCB yet, and nothing here has been built or tested.** Calculated and simulated values are marked.
+**Status: draft schematic and draft PCB layout. Nothing here has been built or tested, so don't order boards from it yet.** Calculated and simulated values are marked.
 
 - [Schematic (PDF)](schematic.pdf)
 - [KiCad 9 project](kicad/heatermeter-daughter.kicad_sch)

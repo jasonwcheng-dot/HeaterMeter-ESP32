@@ -1,3 +1,4 @@
+import os
 """Small helper that writes KiCad 9 schematics. The circuit itself is in make_schematic.py."""
 import json, uuid
 NS = uuid.UUID("6d1f0c1e-5b0a-4a63-9c55-1b2f6a3e7d10")
@@ -170,5 +171,5 @@ class Design:
         o.append('(sheet_instances (path "/" (page "1")))\n(embedded_fonts no))\n')
         open(f"{folder}/{d.project}.kicad_sch", "w").write("\n".join(o))
         open(f"{folder}/hm.kicad_sym", "w").write('(kicad_symbol_lib (version 20241209) (generator "kicad_symbol_editor") (generator_version "9.0")\n' + "\n".join(d.lib.text(n, "") for n in d.lib.syms) + ")\n")
-        open(f"{folder}/{d.project}.kicad_pro", "w").write(json.dumps({"meta": {"filename": f"{d.project}.kicad_pro", "version": 3}, "schematic": {"meta": {"version": 1}}}, indent=2) + "\n")
+        if not os.path.exists(f"{folder}/{d.project}.kicad_pro"): open(f"{folder}/{d.project}.kicad_pro", "w")   # it also holds the board's design rules.write(json.dumps({"meta": {"filename": f"{d.project}.kicad_pro", "version": 3}, "schematic": {"meta": {"version": 1}}}, indent=2) + "\n")
         open(f"{folder}/sym-lib-table", "w").write('(sym_lib_table\n  (version 7)\n  (lib (name "hm")(type "KiCad")(uri "${KIPRJMOD}/hm.kicad_sym")(options "")(descr "HeaterMeter ESP32"))\n)\n')
