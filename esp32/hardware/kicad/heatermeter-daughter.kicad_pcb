@@ -78130,10 +78130,34 @@
 			(justify mirror)
 		)
 	)
-	(gr_text "After HeaterMeter by Bryan Mayland"
-		(at 135 65 180)
+	(gr_text "New version designed by Jason Cheng"
+		(at 138.5 63.9 180)
 		(layer "B.SilkS")
 		(uuid "9f4fa5b5-f6b0-48b9-ac80-e646c4b06a85")
+		(effects
+			(font
+				(size 1.2 1.2)
+				(thickness 0.15)
+			)
+			(justify mirror)
+		)
+	)
+	(gr_text "by Bryan Mayland"
+		(at 138.5 59.7 180)
+		(layer "B.SilkS")
+		(uuid "74e77aed-26bc-43fe-83cc-0b970d419a5c")
+		(effects
+			(font
+				(size 1.2 1.2)
+				(thickness 0.15)
+			)
+			(justify mirror)
+		)
+	)
+	(gr_text "Based upon the original HeaterMeter"
+		(at 138.5 61.7 180)
+		(layer "B.SilkS")
+		(uuid "9d3be4c6-37de-4f5c-b246-449d277f7540")
 		(effects
 			(font
 				(size 1.2 1.2)
@@ -78239,7 +78263,7 @@
 		)
 	)
 	(gr_text "Rev D  2026-12  untested draft"
-		(at 139 61 180)
+		(at 137 53.5 180)
 		(layer "B.SilkS")
 		(uuid "47f70eba-154b-4c3a-88f3-960cc5283018")
 		(effects
@@ -78251,7 +78275,7 @@
 		)
 	)
 	(gr_text "HeaterMeter ESP32"
-		(at 137 53 180)
+		(at 133 67.2 180)
 		(layer "B.SilkS")
 		(uuid "e48bd28b-7e19-4f4b-a15f-59d9c72f045e")
 		(effects
