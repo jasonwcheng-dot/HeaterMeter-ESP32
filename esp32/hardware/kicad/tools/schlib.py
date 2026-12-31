@@ -33,9 +33,10 @@ class Lib:
         self.syms[name] = f'''(symbol "@{name}" {pw} {hp} (pin_names (offset {off}){" (hide yes)" if hidepins else ""}) (exclude_from_sim no) (in_bom yes) (on_board yes)
 (property "Reference" {q(ref)} (at 0 0 0) {font()}) (property "Value" {q(name)} (at 0 0 0) {font()}) (property "Footprint" "" (at 0 0 0) {font(hide=True)}) (property "Datasheet" "" (at 0 0 0) {font(hide=True)}) (property "Description" {q(desc)} (at 0 0 0) {font(hide=True)})
 (symbol "{name}_0_1" {gfx}) (symbol "{name}_1_1" {pins}) (embedded_fonts no))'''
-    def two(self, name, ref, gfx):
-        pins = "".join(f'(pin passive line (at 0 {y} {a}) (length {l}) (name "" {font()}) (number "{n}" {font()}))' for n, y, a, l in (("1", 3.81, 270, 1.27), ("2", -3.81, 90, 1.27)))
-        self._add(name, ref, gfx, pins, hidepins=True); self.pins[name] = {"1": (0, 3.81, 0), "2": (0, -3.81, 0)}
+    def two(self, name, ref, gfx, top="1"):
+        bot = "2" if top == "1" else "1"
+        pins = "".join(f'(pin passive line (at 0 {y} {a}) (length {l}) (name "" {font()}) (number "{n}" {font()}))' for n, y, a, l in ((top, 3.81, 270, 1.27), (bot, -3.81, 90, 1.27)))
+        self._add(name, ref, gfx, pins, hidepins=True); self.pins[name] = {top: (0, 3.81, 0), bot: (0, -3.81, 0)}
     def power(self, name, up):
         s = 1 if up else -1
         gfx = (f'(polyline (pts (xy 0 0) (xy 0 1.27)) {ST}) (polyline (pts (xy -0.9 1.27) (xy 0.9 1.27)) {ST})' if up else
@@ -133,7 +134,7 @@ class Sheet:
         while i < len(items):
             kind, r, v, *rest = items[i]; nxt = items[i + 1]; last = i + 2 >= len(items)
             s.part(kind, r, v, (x, y + 3.81), False, **(rest[0] if rest else {}))
-            s.intend(net, r, "1"); s.intend(nxt, r, "2"); y += 7.62
+            a, b = sorted(s.d.lib.pins[kind], key=lambda n: -s.d.lib.pins[kind][n][1]); s.intend(net, r, a); s.intend(nxt, r, b); y += 7.62
             if last: s.wire((x, y), (x, y + P)); s.label(nxt, (x, y + P), 270)
             else:
                 s.wire((x, y), (x, y + P)); s.wire((x, y + P), (x, y + 2 * P)); s.wire((x, y + P), (x + P, y + P)); s.dot((x, y + P)); s.label(nxt, (x + P, y + P), 0); y += 2 * P

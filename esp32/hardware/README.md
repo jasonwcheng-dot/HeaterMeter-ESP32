@@ -1,52 +1,57 @@
 # Daughter board design (draft)
 
-**Status: draft schematic. There is no PCB yet, and nothing here has been built or tested.** Calculated values are marked.
+**Status: draft schematic. There is no PCB yet, and nothing here has been built or tested.** Calculated and simulated values are marked.
 
 - [Schematic (PDF)](schematic.pdf)
 - [KiCad 9 project](kicad/heatermeter-daughter.kicad_sch)
 - [Parts list](kicad/bom.csv)
 - [Schematic checks and simulations](checks/README.md)
 
-The ESP32-S3-DevKitC-1 plugs into this board. The board holds the probe jacks, thermocouple amplifier, RJ45 jack, USB-C power and blower supply.
+The ESP32-S3-DevKitC-1 plugs into this board. The board holds the probe jacks, thermocouple socket, RJ45 jack, power supplies and safety cutoff.
 
-![Board floor plan](floorplan.png)
+## Made for hand soldering
 
-## Where the USB-C goes
+Every part is through-hole except three SOIC-8 chips (U2, U4 and U7), whose legs are 1.27mm apart. We found no through-hole electronic fuse with an adjustable overvoltage cutoff. The parts that need a reflow oven, the USB-C power chip and the two probe converters, come on ready-made boards that plug in or connect with two wires.
 
-**On the daughter board, next to the RJ45, at the opposite end from the probes.** The original v4.3 board puts its power jack beside the RJ45 and its probe jacks at the far end too.
-
-- **It can't be the ESP32 board's own USB port.** The blower needs up to 12V, and that port only accepts 5V. The daughter board's USB-C asks the charger for 15V.
-- **It must be far from the thermocouple jack.** The amplifier measures the temperature at its own end of the thermocouple. Heat from the power parts would shift the pit reading.
-- **One port does both jobs.** Its data wires go to the ESP32's USB pins, so the same port can load firmware. The ESP32 board's own two ports stay inside the case.
+An earlier all-surface-mount version is in the Git history at commit `4e1ca78`.
 
 ## Blocks
 
 | Block | Part | Notes |
 | --- | --- | --- |
-| 15V request | TI TPS25730A | Asks for 15V at 2A using resistors, no programming needed |
-| USB data protection | TI TPD2S703-Q1 | Disconnects the data lines if they touch 15V |
-| 5V supply | TI LM61430-Q1 | Runs before the 15V switch, so the screen and probes work on any USB-C source. A slow-start transistor (Q1) keeps the plug-in load inside the USB limit |
-| 5V electronic fuse | TI TPS25940A-Q1 | Cuts off at about 5.9V, limits to 1.2A, and blocks power coming back from the ESP32 board |
-| Blower supply | TI LM61430-Q1 | 4.3 to 11.7V, 1.5A peak. Starts above about 13.3V input, stops below about 9.6V |
-| Blower electronic fuse | TI TPS25940L-Q1 | Cuts off at about 12.8V, limits to 1.8A, reports current |
-| Servo electronic fuse | TI TPS25940L-Q1 | Limits to 1A, reports current. Survives 12V from the blower wire |
-| Watchdog | TI TPS3431-Q1, SN74LVC1G175B-Q1, 2 x SN74LVC1G08-Q1 | Turns the blower and servo off if the firmware stops |
-| Thermocouple | Analog Devices AD8495CRMZ | Same amplifier family as the v4.3 |
-| Analog inputs | 2 x TI ADS1115-Q1 | Eight inputs, listed below |
-| Panel power | TI TPS2553-Q1 | Limits the screen and buzzer to about 0.35A |
-| ESD protection | TI ESD2CAN24-Q1, TVS2200, SMBJ13A | At every external connector |
+| 15V request | Adafruit 5991 USB-C board | Set its switch to 15V and cut its ISet trace so that it asks for 3A. Two wires to J1. A plain 12V or 15V supply also works |
+| Input protection | F1 (5A), D1, Q1 | Q1 turns on above about 10.6V, so a charger that only gives 5V or 9V never sees the large capacitors |
+| Input noise filter | L3, 10µH | Keeps the converters' switching noise off the supply wires |
+| 5V supply | TI LM2676T-ADJ (U1) | 5.2V before the fuse and diode, about 4.7V at the ESP32 board. Needs its clip-on heatsink |
+| 5V electronic fuse | TI TPS25921A (U2) | Cuts off at about 6V, limits to 1.2A. D5 blocks power coming back from the ESP32 board |
+| Blower supply | TI LM2676T-ADJ (U3) | 4.9 to 11.5V, 1.5A. Needs its clip-on heatsink |
+| Blower electronic fuse | TI TPS25921L (U4) | Cuts off at about 12.6V, limits to 1.7A, stays off until the firmware resets it |
+| Servo electronic fuse | TI TPS25921L (U7) | Limits to 1A. D14 blocks 12V coming back from the cable |
+| Watchdog | CD74HC123E, SN74HC08N | Turns the blower and servo off if the firmware stops |
+| Thermocouple | Second ADS1115, RT1 | Read directly, without an amplifier. RT1 measures the socket's own temperature |
+| Analog inputs | 2 x ADS1115 board | Eight inputs, listed below |
+| Panel power | F2, 0.5A resettable fuse | Screen and buzzer |
+| ESD protection | P4KE18CA, P6KE15A, BAT85 | At every connector that leaves the case |
 
-"-Q1" parts are automotive grade (AEC-Q100 or AEC-Q101). The 15V request chip, TVS2200, thermocouple amplifier and ESP32 board are not.
+The AD8495 thermocouple amplifier of the v4.3 was dropped because every version was out of stock until at least February 2027.
+
+## Parts and cost
+
+- Mouser and Digi-Key stock was checked in late December 2026, partly from pages stored in October to December. We chose nothing that either marks as discontinued.
+- The ESP32-S3-DevKitC-1-N16R8 was out of stock at Mouser until late February 2027. The N32R16V version fits the same sockets and pins, but needs its own firmware build.
+- The Omega thermocouple socket comes in packs of five. Single PCC-SMP style sockets are sold elsewhere, but compare the pins with the footprint first.
+- **About $180 for one unit in single quantities**, without the front panel, PCB, case, charger or shipping. The largest items are the two converter boards ($30), converters U1 and U3 ($14), the ESP32 board ($13) and the USB-C board ($10).
+- Automotive or enhanced grades are used where a stocked through-hole part exists: the 1µF and 4.7µF ceramic capacitors and F2 are AEC-Q200. We found no TI enhanced (-EP) part in a through-hole package.
 
 ## Connectors
 
 | Connector | Type |
 | --- | --- |
-| Power | USB-C receptacle |
+| Power | 2-way screw terminal, wired to the USB-C board |
 | Damper | RJ45 without magnetics, marked "DAMPER - NOT ETHERNET" |
-| Thermocouple pit probe | Miniature type K socket, PCC-SMP style as on the v4.3 |
-| Thermistor pit probe, food 1, 2 and 3 | 2.5mm mono jacks, Same Sky (CUI) MJ1-2503A as on the v4.3.5 |
-| Screen, buttons and buzzer | Pin headers to the front panel |
+| Thermocouple pit probe | Miniature type K socket, PCC-SMP style as on the v4.3. Pads for an optional screw terminal |
+| Thermistor pit probe, food 1, 2 and 3 | 2.5mm jacks, Same Sky SJ1-2503A. The v4.3.5's MJ1-2503A fits the same holes |
+| Screen, buttons and buzzer | 2 x 7 pin header to the front panel |
 
 ### RJ45
 
@@ -61,14 +66,14 @@ The ESP32-S3-DevKitC-1 plugs into this board. The board holds the probe jacks, t
 | 7 | Unused | Blower speed signal (tach) |
 | 8 | Unused | Servo ground |
 
-**Two reserve links, not fitted.** They are bare pads for a later cable revision and change nothing until someone solders a 0 ohm resistor on.
+**Two reserve links, not fitted.** They are bare holes for a later cable revision and change nothing until someone solders a wire in.
 
 | Link | If fitted | Gives up |
 | --- | --- | --- |
-| R201 | Pin 2 also carries blower +, so two contacts share the current. It comes after the blower fuse, so the current reading and limit still cover it | Pin 2 as a spare |
+| R201 | Pin 2 also carries blower +, so two contacts share the current. It comes after the blower fuse | Pin 2 as a spare |
 | R202 | Pin 1 becomes another ground | 4-wire fan speed control |
 
-**Never fit them with an RDTC damper.** Those wire food probes to pins 1 and 2 and a thermocouple signal to pin 7, so R201 would put blower voltage on a probe. The damper cable needs matching wires, and the blower fuse limit (R34) stays at 1.8A until it is changed too.
+**Never fit them with an RDTC damper.** Those wire food probes to pins 1 and 2 and a thermocouple signal to pin 7, so R201 would put blower voltage on a probe. The damper cable needs matching wires, and the blower fuse limit (R22) stays at 1.7A until it is changed too.
 
 ## Analog inputs
 
@@ -76,115 +81,104 @@ The ESP32-S3-DevKitC-1 plugs into this board. The board holds the probe jacks, t
 | --- | --- | --- |
 | 0x48 | A0 | Pit thermistor |
 | 0x48 | A1, A2 | Food 1, food 2 |
-| 0x48 | A3 | 3.3V supply |
-| 0x49 | A0 | Food 3 |
-| 0x49 | A1 | Thermocouple amplifier |
-| 0x49 | A2 | RJ45 pin 5 voltage, divided |
-| 0x49 | A3 | Blower plus servo current, from both eFuses. This is the current in RJ45 pin 4 on old dampers |
+| 0x48 | A3 | 3.3V probe supply |
+| 0x49 | A0, A1 | Thermocouple, as a pair, on the ±0.256V range |
+| 0x49 | A2 | Food 3 |
+| 0x49 | A3 | Total current coming back through the damper cable, 0.05V per amp |
 
-The first converter matches the breadboard wiring, so the firmware there carries over.
+The ESP32's own converter reads the 15V rail, blower voltage and thermocouple socket temperature.
 
 ## ESP32 pins
 
 | GPIO | Use |
 | --- | --- |
-| 1 | 15V rail voltage, divided to stay under 2.9V even at 20V |
-| 2, 47 | Screen I2C data, clock |
+| 1 | 15V rail voltage, 15V reads 2.08V |
+| 2 | RJ45 pin 5 voltage, divided by 4.9 |
 | 4, 5, 6, 7 | Buttons: Left, Right, Up, Down |
 | 8, 9 | Probe I2C data, clock |
-| 10 | Buzzer |
+| 10 | Thermocouple socket temperature |
 | 11 | Servo signal, through a 5V buffer |
 | 12 | Blower voltage (PWM) |
 | 13 | Blower enable, held off by a pull-down resistor |
 | 14 | Watchdog heartbeat |
 | 15 | Tach |
 | 16 | 4-wire fan speed control |
-| 17 | Blower fault from the eFuse |
+| 17 | Blower fault |
 | 18 | Servo power fault |
 | 21 | Servo power enable, held off by a pull-down resistor |
-| 41 | Screen power fault, low when the screen cable is shorted |
-| 42 | Screen power enable, held on by a pull-up resistor |
-| 19, 20 | USB data |
+| 40 | Buzzer |
+| 41, 42 | Screen I2C data, clock |
 
-Left alone: 0, 3, 45 and 46 (startup settings), 35 to 37 (used by the memory), 38 and 48 (status light on different board versions), 43 and 44 (serial port).
+Left alone: 0, 3, 45 and 46 (startup settings), 35 to 37 (used by the memory), 38 and 48 (status light on different board versions), 47 (1.8V on the N32R16V), 19 and 20 (USB data), 43 and 44 (serial port).
 
 ## Blower supply (calculated)
 
-The converter holds its feedback pin at 1.0V. Three 0.1% resistors set the output: 10k from output to feedback, 1.18k from feedback to ground, and 4.42k in total from feedback to the PWM pin, including the filter resistor.
+The converter holds its feedback pin at 1.21V. Four 0.1% resistors set the output: 10k from output to feedback, 1.54k from feedback to ground, and 4.98k in total from feedback to the PWM pin.
 
 | PWM signal | Blower voltage |
 | --- | --- |
-| 0V | 11.7V |
-| 3.3V | 4.3V |
+| 0V | 11.5V, 11.9V at most with part tolerances |
+| 3.3V | 4.9V |
 
-With part tolerances, the highest voltage firmware can ask for is about 12.0V. The eFuse trips between about 12.4V and 13.0V. If the converter fails, pin 5 peaks at about 13.3V before the eFuse opens, under the 13.5V limit (simulated). The firmware measures the real voltage and corrects it.
-
-After a trip, the eFuse may not reconnect until the voltage falls to about 11.5V, so the firmware must lower it before retrying.
+The electronic fuse trips between 12.2V and 13.0V. The firmware measures the real voltage and corrects it.
 
 ## Keeping the blower off
 
 A stopped or restarting ESP32 can leave the blower voltage high, so voltage control alone isn't safe.
 
-- Each heartbeat (GPIO 14) sets a flip-flop. The blower runs only while the flip-flop and the enable signal (GPIO 13) are both on. The servo works the same way with GPIO 21.
-- If heartbeats stop, the watchdog clears the flip-flop within 0.25 seconds. It stays cleared until heartbeats return.
-- The watchdog holds the flip-flop cleared at power-up, and pull-down resistors hold every enable off.
+- Each heartbeat (GPIO 14) restarts a 0.33 second timer. The blower runs only while the timer runs and its enable signal is on. The servo works the same way with its own enable.
+- If heartbeats stop, the timer runs out and both turn off within 0.45 seconds.
+- Pull-down resistors hold every enable off at power-up and during a reset.
 - The servo is included because a cable short between pins 3 and 5 would otherwise feed the blower from the servo's 5V.
 
 This isn't a fire safeguard. A fire can keep burning on natural draft with the blower off.
-
-## Thermocouple input
-
-The v4.3 connects the negative wire to ground through 1k. That is too low for a probe whose tip touches its metal sheath, because small voltages between the grill and the board would shift the reading by many degrees. This board uses 1M, which Analog Devices recommends when the tip type isn't known. An unplugged probe still reads far too high, so the firmware can reject it. The amplifier runs from 3.3V so that it can't overdrive the converter.
 
 ## Rain and ESD
 
 The aim is that the unit survives occasional rain without a sealed case. It isn't waterproof.
 
 - **Case:** hood over the jacks, jacks facing sideways or down, drain hole at the lowest point, board raised off the floor, and a loop in each cable below its jack.
-- **Coating:** conformal coating everywhere except the connectors, buttons and ESP32 board.
+- **Coating:** conformal coating everywhere except the connectors, buttons and plug-in boards.
 - **Shorts:** every RJ45 pin is designed to survive a steady short to the blower voltage or to ground.
-- **ESD:** target of 8kV contact and 15kV air (IEC 61000-4-2).
+- **ESD:** target of 8kV contact and 15kV air (IEC 61000-4-2). The front panel wires have no clamps because they stay inside the case.
 - **Wet probe jacks give false readings.** They read too hot. An unplugged or broken probe with a wet jack can look like a real, cooler temperature.
 
 ## What the firmware must do
 
 The breadboard firmware doesn't do these yet. **Don't connect a blower until it does.**
 
-1. Send heartbeats from the control loop itself, at least every 0.15 seconds. Never use a timer or a PWM output for them. After a late heartbeat, turn both enables off before sending the next one, or the blower restarts at its old voltage.
-2. Start and restart the blower at its lowest voltage. After an overvoltage trip the fuse may not reconnect until the voltage falls to about 11.5V.
-3. After a blower fault, turn the enable off, set the lowest voltage, wait 2 seconds for the supply to fall, retry a few times, then stay off until the user restarts it. The fault signal is also low whenever the blower is disabled.
-4. Stop the blower if the pit doesn't respond to full air, and warn that wet readings can't be trusted.
-5. Turn the blower off if the 15V rail reads below 13V. Keep the servo off unless 15V is present, since a small USB source can't power it.
-6. Don't move the servo while the blower runs at full power, and hold blower current to what a 15V 2A charger can supply.
-7. If pin 5 shows voltage while the blower is off, turn the servo off too. That means the cable is shorted.
-8. Read the second ADS1115 and move the screen to its own I2C bus.
-9. Correct for the ADS1115's input resistance. Without that, a probe at 32°F reads about 2°F off (calculated).
-10. Offer a one-point calibration for the thermocouple. The chosen parts alone can't guarantee ±2°F at 400°F.
-11. Run the blower voltage PWM at 20kHz or more.
-12. Read the cable current. Turn the servo off within 1 second if it passes 1.4A, or if the readings stop. If it still reads above 1.4A with the servo off, lower the blower until it doesn't, except for the short bursts in rule 13.
-13. Hold the blower to 1.2A on average, and allow 1.5A only for short bursts. 1.5A is the RJ45's full rating near room temperature, so it is too much for long runs in a hot case.
-14. Turn screen power off (GPIO 42 low) if its fault stays low for more than 0.1 seconds, and try again only every few minutes. Stop using the screen bus while it is off.
+1. Send heartbeats from the control loop itself, at least every 0.1 seconds. Never use a timer or a PWM output for them. After a late heartbeat, turn both enables off before sending the next one, or the blower restarts at its old voltage.
+2. Start and restart the blower at its lowest voltage and ramp up. The fuse limits current about 15% lower while the blower is starting.
+3. Keep the blower setting between 4.8V and 11.2V. Below that the fuse may not turn on. Above it, a sudden stop can trip the fuse.
+4. After a blower fault, turn the enable off, set the lowest voltage, wait 2 seconds, retry a few times, then stay off until the user restarts it. Ignore both fault signals while their output is turned off.
+5. Stop the blower if the pit doesn't respond to full air, and warn that wet readings can't be trusted.
+6. Slow or stop the blower if the 15V rail sags, which means the charger is too weak.
+7. Don't move the servo while the blower runs at full power. A 30W charger could shut off.
+8. If pin 5 shows voltage while the blower is off, turn the servo off too. That means the cable is shorted.
+9. Read the cable current. Turn the servo off within 1 second if it passes 1.4A, or if the readings stop. If it still reads above 1.4A, lower the blower, except for the short bursts in rule 10.
+10. Hold the blower to 1.2A on average, and allow 1.5A only for short bursts. 1.5A is the RJ45's full rating near room temperature.
+11. Read the thermocouple and its socket temperature, and correct for the converter's input resistance (reads 0.62% low).
+12. Offer a one-time thermocouple zero: short the socket, then store the offset. Without it the reading can be off by up to 4.6°C (8°F).
+13. Run the blower voltage PWM at 20kHz or more, and move the screen to its own I2C bus.
 
 ## Layout rules
 
-1. Keep the thermocouple jack and amplifier at least 60mm from the converters, with no power current flowing under them.
-2. Allow a board at least 100mm wide. The v4.3 is about 94mm.
-3. Put the amplifier right at the thermocouple jack.
-4. Hang the ESP32's antenna over the board edge, with no copper beneath it.
-5. Bring blower ground and servo ground back to the power input separately.
+1. Keep the thermocouple socket and RT1 together, at least 60mm from the converters, with no power current flowing under them.
+2. Put D6, C15 and C16 close to U3, and D4, C6 and C7 close to U1, with short wide copper. Put D8 and C23 right at U4's output.
+3. Hang the ESP32's antenna over the board edge, with no copper beneath it.
+4. Keep cable ground separate from board ground except at R200.
+5. Give U2, U4 and U7 wide copper at their pins. Keep heatsinks clear of each other and of the screen.
 6. Print each connector's function on the board.
 7. Keep the ESP32 board's BOOT and RESET buttons reachable.
-8. Use a 4-layer board. Give U3, U5, U6 and U11 wide copper with vias under their power pads. The schematic marks each spot with "LAYOUT, HEAT".
-9. Leave air space over the ESP32 board's 3.3V regulator.
+8. Size every blower path for 2A.
 
 ## Still open
 
-- **ESP32 board heat.** Espressif has ended the 8MB board without PSRAM, which was rated to 85°C. The N16R8 that replaces it is rated to 65°C, or 85°C with an error-correction setting for its PSRAM. This firmware doesn't use PSRAM, so ask Espressif whether the 65°C limit still applies with PSRAM turned off. Measure the temperature inside the case.
-- **RJ45 current.** Old dampers return blower and servo current through pin 4 alone. That can reach about 3A, against the jack's 1.5A rating, until the firmware turns the servo off.
+- **ESP32 board heat.** The N16R8's module is rated to 65°C air, or 85°C with an error-correction setting for its PSRAM. This firmware doesn't use PSRAM. Measure the temperature inside the case.
+- **RJ45 current.** Old dampers return blower and servo current through pin 4 alone. That can pass the jack's 1.5A rating until the firmware turns the servo off.
 - **Shielded cable.** If the damper end also joins the shield to ground, the shield carries blower current. Use unshielded cable, or join the shield at one end only.
-- **Footprints:** the ones KiCad doesn't have are in `kicad/hm.pretty`, written by `kicad/tools/make_footprints.py`. Compare the probe jack and thermocouple socket with real parts on a 1:1 print, and check Q1's pin order against the Diodes drawing.
-- **Hand soldering:** this version is nearly all surface mount. A through-hole version is being drawn.
-- **Bench tests:** converter stability and temperature, plugging and unplugging chargers, each RJ45 short, ESD, grounded probes on several chargers, and the garden hose test.
+- **Footprints:** compare the probe jack and thermocouple socket with real parts on a 1:1 print. `kicad/tools/make_footprints.py` writes the ones KiCad doesn't have.
+- **Bench tests:** listed in [checks](checks/README.md#bench-only).
 
 ## Changing the schematic
 

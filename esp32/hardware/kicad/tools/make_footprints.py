@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes hm.pretty: the footprints KiCad's own library doesn't have. Run: python3 make_footprints.py
 Sources, all in mm:
- TPS25940 (RVC0020A) and LM61430 (RJR0014A): TI's land pattern numbers, compared across several published KiCad copies.
+ SJ1-2503A: Digi-Key's KiCad library (digikey-footprints). It shares the MJ1-2503A's peg, tip and rear holes and adds a front one.
  MJ1-2503A and PCC-SMP: Bryan Mayland's HeaterMeter v4.3.5 library (eagle/Base/HeaterMeterPI.pretty). PCC-SMP also compared with Digi-Key's.
  ESP32-S3-DevKitC-1: Espressif's KiCad library: two rows of 22 pins, 22.86 apart. Pads 23-44 here follow header J3 from the antenna end."""
 import os
@@ -21,29 +21,10 @@ class F:
         t = lambda k, v, y, l: f'(property "{k}" "{v}" (at 0 {y} 0) (layer "{l}") {s.u()} (effects (font (size 0.8 0.8) (thickness 0.12))))'
         open(f"{OUT}/{s.name}.kicad_mod", "w").write(f'(footprint "{s.name}" (version 20241229) (generator "make_footprints.py") (layer "F.Cu") (descr "{s.descr}") (attr {s.attr})\n' + "\n".join([t("Reference", "REF**", ry, "F.SilkS"), t("Value", s.name, vy, "F.Fab")] + s.o) + "\n)\n")
 
-f = F("TI_RVC0020A_WQFN-20_3x4mm", "TPS25940: 20 pin 3x4mm WQFN with thermal pad and vias", "smd")
-for i in range(6): f.smd(i + 1, -1.4, -1.25 + .5 * i, .6, .2); f.smd(16 - i, 1.4, -1.25 + .5 * i, .6, .2)
-for i in range(4): f.smd(7 + i, -.75 + .5 * i, 1.9, .2, .6); f.smd(20 - i, -.75 + .5 * i, -1.9, .2, .6)
-f.smd(21, 0, 0, 1.6, 2.6, '"F.Cu" "F.Mask"', .05, "(zone_connect 2)")
-for x, y in ((0, -.9), (0, 0), (0, .9), (-.58, 0), (.58, 0)): f.hole(21, x, y, .5, .5, .3, layers='"*.Cu"', extra="(zone_connect 2)")   # no solder paste over the holes, and the back is covered by solder mask
-for x in (-.48, .48):
-    for y in (-.72, .72): f.smd("", x, y, .54, .9, '"F.Paste"', .1)
-f.box(-1.5, -2, 1.5, 2, "F.Fab", .1); f.box(-2, -2.5, 2, 2.5, "F.CrtYd", .05); f.poly([(-1.1, -2.1), (-1.6, -2.1)], "F.SilkS"); f.poly([(1.1, -2.1), (1.6, -2.1), (1.6, -1.55)], "F.SilkS"); f.poly([(-1.6, 1.55), (-1.6, 2.1), (-1.1, 2.1)], "F.SilkS"); f.poly([(1.6, 1.55), (1.6, 2.1), (1.1, 2.1)], "F.SilkS"); f.dot(-2.1, -1.65)
-f.save(-3.2, 3.2)
-
-f = F("TI_RJR0014A_VQFN-HR-14_4x3.5mm", "LM61430-Q1: 14 pin 4x3.5mm HotRod QFN. Corner pads 1, 5, 9 and 11 are L-shaped", "smd")
-for n, s in ((1, -1), (5, 1)): f.smd(n, -1.85, s * 1.15, .7, .4, r=.1); f.smd(n, -1.65, s * 1.45, .3, 1.0, r=.1)
-for n, s in ((11, -1), (9, 1)): f.smd(n, 1.8, s * 1.15, .8, .4, r=.1); f.smd(n, 1.625, s * 1.45, .35, 1.0, r=.1)
-for n, y, h in ((2, -.525, .25), (3, 0, .3), (4, .525, .25)): f.smd(n, -1.85, y, .7, h)
-for s, a, b, c in ((1, 6, 7, 8), (-1, 14, 13, 12)): f.smd(a, -1.125, s * 1.6, .25, .7); f.smd(b, -.625, s * 1.6, .25, .7); f.smd(c, .45, s * 1.45, .4, 1.0)
-f.smd(10, 1.0, 0, 2.4, .4)
-f.box(-2, -1.75, 2, 1.75, "F.Fab", .1); f.box(-2.45, -2.2, 2.45, 2.2, "F.CrtYd", .05); f.poly([(-.3, -2.1), (.1, -2.1)], "F.SilkS"); f.poly([(-.3, 2.1), (.1, 2.1)], "F.SilkS"); f.poly([(2.15, -.7), (2.15, .7)], "F.SilkS"); f.dot(-2.35, -1.75)
-f.save(-3, 3)
-
-f = F("CUI_MJ1-2503A", "2.5mm mono jack Same Sky (CUI) MJ1-2503A. Pad 1 sleeve, 2 tip, 3 not used. Peg hole at the centre. The board edge sits at y=3.28, as on the v4.3.5", "through_hole")
-f.hole(1, 0, -4.5, 2.5, 1.8, 1.5, .8); f.hole(2, 1.85, -2.5, 1.8, 2.5, .8, 1.5); f.hole(3, -1.85, -2.5, 1.8, 2.5, .8, 1.5)
+f = F("SameSky_SJ1_MJ1-2503A", "2.5mm jack Same Sky SJ1-2503A (stereo) or MJ1-2503A (mono) in the same holes. Pad 1 sleeve, 2 tip, 3 not used. The rear pad 1 is the MJ1 sleeve and the SJ1 ring, which a mono plug also grounds; the front pad 1 is the SJ1 sleeve. Peg hole at the centre. Board edge at y=3.6", "through_hole")
+f.hole(1, 0, -4.5, 2.5, 1.8, 1.5, .8); f.hole(1, 0, 2.4, 2.5, 1.5, 1.5, .8); f.hole(2, 1.85, -2.5, 1.8, 2.5, .8, 1.5); f.hole(3, -1.85, -2.5, 1.8, 2.5, .8, 1.5)
 f.o.append(f'(pad "" np_thru_hole circle (at 0 0) (size 1.2 1.2) (drill 1.2) (layers "*.Cu" "*.Mask") {f.u()})')
-f.poly([(-2.5, -.9), (-2.5, 3)], "F.SilkS"); f.poly([(2.5, -.9), (2.5, 3)], "F.SilkS"); f.box(-2.5, -4.3, 2.5, 3.5, "F.Fab", .1); f.box(-2, 3.5, 2, 6.5, "F.Fab", .1); f.box(-3.1, -5.7, 3.1, 3.5, "F.CrtYd", .05)
+f.poly([(-2.62, -.9), (-2.62, 3)], "F.SilkS"); f.poly([(2.62, -.9), (2.62, 3)], "F.SilkS"); f.box(-2.5, -4.3, 2.5, 3.5, "F.Fab", .1); f.box(-2.5, 3.5, 2.5, 6.5, "F.Fab", .1); f.box(-3.1, -5.7, 3.1, 3.6, "F.CrtYd", .05)
 f.save(-6.6, 1)
 
 f = F("Omega_PCC-SMP", "Miniature thermocouple socket, Omega PCC-SMP. Pad 1 yellow +, pad 2 red -. The two front posts are mounting only. Board edge at y=-15.24, as on the v4.3", "through_hole")

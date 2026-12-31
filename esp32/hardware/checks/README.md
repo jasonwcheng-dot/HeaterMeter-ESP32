@@ -1,6 +1,6 @@
 # Schematic checks
 
-Checks made on the draft schematic before board layout. **Nothing has been built, so none of this is a measurement.** Each result is one of:
+Checks made on the draft through-hole schematic before board layout. **Nothing has been built, so none of this is a measurement.** Each result is one of:
 
 - **Simulated:** ngspice, in [sims.py](sims.py)
 - **Calculated:** worst-case arithmetic from datasheet limits, in [calcs.py](calcs.py), which reads its parts and connections from the schematic
@@ -8,68 +8,98 @@ Checks made on the draft schematic before board layout. **Nothing has been built
 
 The chip makers' SPICE models either don't exist or are locked to other simulators. In the simulations each chip is a simple stand-in built from its datasheet numbers.
 
-## Fixed
+## Ripple
+
+Simulated with both converters switching, in four cases: typical parts at a 1.5A blower, then cold and aged parts at full blower, half blower and with a stalled servo. The table shows the worst of the four. Ripple is measured from 100kHz to 20MHz.
+
+The converters switch close to the 250kHz at which the ADS1115 samples, so its built-in filter doesn't help. Ripple at its pins is counted in full as reading error.
+
+| Net | Worst ripple | Limit set for this design |
+| --- | --- | --- |
+| Pit and food probe inputs | 0.04°C | 0.1°C |
+| Thermocouple input | under 0.001°C | 0.3°C |
+| Thermocouple socket temperature | under 0.001°C | 0.1°C |
+| Damper cable current reading | under 1mA | 20mA |
+| +3V3A, probe supply | 0.3mV | 5mV |
+| +3V3 at the ESP32 | 0.4mV | 20mV |
+| +5V | 43mV | 100mV |
+| 5V converter output | 60mV | 60mV typical, 150mV worst |
+| Blower converter output | 76mV | 60mV typical, 150mV worst |
+| Blower + at the RJ45 | 74mV | 150mV |
+| 5V converter feedback pin | 10mV | 40mV |
+| Blower converter feedback pin | 5mV | 40mV |
+| Blower setting, from the 20kHz PWM | 24mV. It could put up to 96mV on the blower | 60mV, and 150mV on the blower |
+| Blower fuse trip pin | 5mV | 25mV |
+| 15V rail | 375mV | 750mV |
+| Wires to the USB-C board | 233mV | 300mV |
+
+- **Slower ripple** from the blower motor, Wi-Fi bursts and the buzzer moves a single probe sample by up to 2.3°C, but a full 125ms reading by only 0.02°C.
+- **Changed because of this:** L3 (10µH) was added. Without it the wires to the USB-C board carried 324mV.
+- **Assumed until the board is laid out:** 20mV of ground noise at the jacks, 2pF from the blower converter to each probe wire, and 40ns switching edges. We'll repeat this with the real copper.
+- **Very cold, worn-out capacitors** are the weak spot. In a separate check with four times the resistance used here, the 15V rail reached 1.0V of ripple and the supply wires 0.7V.
+
+## Changed after the independent review
 
 | Problem | Change | Result |
 | --- | --- | --- |
-| 5V converter had 7µF at its input. TI asks for 10µF, and USB allows no more than 10µF at plug-in | Added slow-start transistor Q1 with 20µF behind it. USB sees 6µF | Input ripple falls from 322mV to 74mV. The current that charges the 20µF peaks below 0.3A (simulated) |
-| If the blower converter failed while the blower ran slowly, pin 5 could reach 15.2V. The limit is 13.5V. The surge could also pass the fuse chip's own 20V limit | Two 100µF capacitors on the converter's output, with a 4.7k resistor to drain them. Fuse trips at 12.8V instead of 13.1V. Highest blower setting is 11.7V instead of 12V | Pin 5 peaks at 13.3V, and the fuse sees 17.1V (simulated, fuse opening in 3µs). It just holds if the fuse takes 5µs (13.48V) |
-| The same failure in the 5V converter put 20.0V on its fuses, right at their limit | One 100µF capacitor on its output | 17.1V at the fuses, 6.3V on the 5V rail (simulated) |
-| U3 and U5 reached 95% and 90% of their allowed heat | Changed from LMR33630-Q1 to LM61430-Q1. It wastes less power and is rated to 150°C instead of 125°C | 37% and 36% (calculated) |
-| Up to 3A in RJ45 pin 4 on old dampers, with nothing measuring it | Both fuses now report into one reading: the total current in the cable | The firmware must turn the servo off within 1 second. **The board alone doesn't stop this** |
-| Input capacitance after 15V is agreed would have passed the 100µF USB limit | C4 is 47µF instead of 68µF | 96µF at worst (calculated) |
-| Tach pin could reach 3.5V with 12V on pin 7, close to the ESP32's 3.6V limit | Series resistor is 47k instead of 10k | 3.49V, with a fifth of the current (simulated) |
-| GPIO18 can pulse high at power-up into a fault pin that is pulling low | Added 1k in series | 3.3mA, limit 10mA (calculated) |
-| R55 was a small resistor for a 12V short on the servo signal | 1206 size, 0.5W | 174mW, 37% of its rating at that temperature (calculated) |
-| Q2 reached 63% of its allowed heat with the fan wire shorted to 12V | Sense resistor is 82 ohm instead of 56 | 48% (calculated) |
-| Small resistors that drain the supplies worked at up to 67% of their usable power in a fault | R17 and R29 are 1206 size, 0.5W | Under 15% (calculated) |
-| 5V fuse limit was close to the peak load | R19 is 75k instead of 88.7k | 1.08A at the lowest, against a 0.74A peak (calculated) |
-| A shorted screen cable made its power switch overheat and retry forever | Fault and enable signals now go to the ESP32 | The firmware can turn it off |
-| Screen power switch could cut in below the screen's 0.3A budget | Limit raised to about 0.35A | 314mA at the lowest (calculated) |
+| The power LED's footprint was reversed, so it would never light | Pins swapped to match KiCad's footprint | Traced |
+| On a charger too weak for the blower, input transistor Q1 could sit half on and overheat | R80 holds Q1 on until about 7V. New D2, R3 and R4 values | Heat in Q1 falls from 3.5W to 0.05W (simulated) |
+| Blower fuse limit could be as low as 1.43A, under the largest blower's 1.5A | R22 is 158k instead of 150k | 1.53A at the lowest (calculated) |
+| Thermocouple error from the converter's offset was understated | Corrected to 4.6°C at worst. The firmware must store a one-time zero | 0.5°C after that (calculated) |
+| Start-up simulation left out the converters' output capacitors | Added | Input current peaks at 2.1A from 15V and 3.0A from 20V (simulated) |
+| A sudden blower stop could come close to tripping its fuse | Firmware must keep the setting at 11.2V or less | 0.34V to spare (calculated) |
+| Heatsinks and sockets were missing from the parts list | Added | |
 
 ## Heat
 
-At 65°C inside the case. "Used" is the share of the allowed temperature rise in the worst fault or short peak. Every other chip, transistor, inductor and diode is under 50%. `calcs.py` prints the full table.
+At 65°C inside the case. "Used" is the share of the allowed temperature rise in the worst fault or short peak. Every other part is under 50%. `calcs.py` prints the full table.
 
-| Part and case | Power | Temperature | Limit | Used | Action |
-| --- | --- | --- | --- | --- | --- |
-| U11, servo stalled hard | 3.2W | shuts off near 160°C | 125°C | **over** | Protects itself and stays off. Firmware also turns it off. Copper noted on the schematic |
-| U6, blower overloaded | up to 10.6W | shuts off near 160°C | 125°C | **over** | Protects itself and stays off. Copper noted on the schematic |
-| U17, screen cable shorted | 2.1W | shuts off, then retries | 125°C | **over** | Protects itself. The firmware sees the fault and turns it off |
-| ESP32 board's 3.3V regulator, radio transmitting nonstop | 0.64W | 139°C | 125°C | **124%, over** | Only happens in a radio test. Don't run one in the case |
-| RJ45 contact at 1.5A | | | 1.5A near room temperature | **at max, over in a hot case** | We found no RJ45 jack rated higher. Hold the blower to 1.2A on average |
-| ESP32 module | | 65°C air | 65°C air | **at max** | Measure the air in the case. Known issue with this board version |
-| ESP32 board's 3.3V regulator, normal Wi-Fi | 0.38W | 109°C | 125°C | 73% | Leave air space over it |
-| F1, input fuse | 2.1A | | 3.4A usable | 62% | None needed. Raised from 4A to 5A |
+| Part and case | Temperature | Limit | Used | Action |
+| --- | --- | --- | --- | --- |
+| U4, blower overloaded | shuts off near 155°C | 125°C | **over** | Protects itself and stays off |
+| U7, servo stalled hard | shuts off near 155°C | 125°C | **over** | Protects itself and stays off. Firmware also turns it off |
+| ESP32 board's 3.3V regulator, radio transmitting nonstop | 130°C | 125°C | **108%, over** | Only happens in a radio test. Don't run one in the case |
+| RJ45 contact at 1.5A | | 1.5A near room temperature | **at max, over in a hot case** | We found no RJ45 jack rated higher. Hold the blower to 1.2A on average |
+| ESP32 module | 65°C air | 65°C air | **at max** | Measure the air in the case |
+| U3, blower converter without its heatsink | 117°C | 125°C | **87%** | Fit the heatsink |
+| U3 with its heatsink | 97°C | 125°C | 54% | None needed |
+| ESP32 board's 3.3V regulator, normal Wi-Fi | 102°C | 125°C | 62% | Leave air space over it |
+| U4, 1.5A blower at full speed | 102°C | 125°C | 61% | Wide copper at its pins. 39% at 1.2A |
+| Q1, weak supply | 127°C | 175°C | 56% | Uses a 1W allowance. The simulation shows 0.2W or less |
 
-While limiting current, this kind of fuse turns the excess into heat until it shuts off. Some fuses switch off after a set delay instead, but the TI one we found (TPS25982) can't limit below 2A. In normal use U6 is at 15% or less and U11 at 5%.
+Most of these depend on datasheet figures for a standard test board, and a few on assumed ones, so they need measuring.
 
 ## Results by area
 
 | Area | Result | How |
 | --- | --- | --- |
-| KiCad rule check, and every pin against the intended design | 0 errors, 684 pins match | KiCad |
+| KiCad rule check, and every pin against the intended design | 0 errors, 502 pins match | KiCad |
 | Rail voltages, trip points and current limits with part tolerances | All inside limits | Calculated |
-| Power budget | 23.6W with a 1.5A blower and every other peak, from a 30W charger. A stalled servo on top makes 29.7W. With the blower also at its fuse limit it is 35W, and the charger would shut off. The firmware must not move the servo at full blower power | Calculated |
-| Weak 5V source | +5V stays above 4.2V, enough for the ESP32, but USB data may drop out. A plain 0.5A USB port can brown out when Wi-Fi and the screen peak together | Calculated |
-| Voltage and power in the 94 fitted resistors and 71 capacitors | All inside limits. Highest capacitor is at 49% of its rated voltage in normal use and 69% with one fault | Calculated |
-| Logic levels between the ESP32, watchdog, gates, fuses, buffer, buttons and tach | At least 0.35V of margin. The heartbeat's 0.6V rests on the ESP32's typical drive strength | Calculated |
-| Power-up, reset, stuck pins, lost firmware | Blower and servo stay off or turn off within 0.25 seconds | Logic model |
-| 12V shorted to RJ45 pins 3, 6 and 7 | Every chip pin stays inside its limits | Simulated |
-| RJ45 pin 5 shorted to ground | Pin 5 dips to about -0.9V for a few microseconds. U6 is rated to -0.3V. Clamp diode D5 is TI's recommended protection for this | Simulated, needs a bench test |
-| 8kV ESD into probe, tach, button, servo and thermocouple pins | Chip pins stay inside limits | Simulated, simple clamp model |
-| Screen I2C edges | Under 1µs up to 200pF of cable at 100kHz. Not fast enough for 400kHz | Simulated |
+| Power budget | 25.3W with a 1.5A blower and every other peak, from a 30W charger. A stalled servo on top makes 33W, and the charger could shut off | Calculated |
+| Plain 12V supply | Works, but the blower gets at most about 9.7V | Calculated |
+| Voltage and power in the resistors and capacitors | All inside limits. Highest capacitor is at 45% of its rated voltage in normal use and 60% with one fault | Calculated |
+| Electrolytic capacitor life at 65°C | 4.6 years of nonstop running | Calculated |
+| Logic levels between chips | At least 0.35V of margin | Calculated |
+| Start-up from 15V, and from 20V with the USB-C board's switch wrong | All inside limits. A 9V charger stays disconnected | Simulated |
+| Weak chargers, 1A and 1.25A, with the blower at full | Q1 stays cool and the ESP32 keeps running | Simulated |
+| Converter switch failed short | Pin 5 reaches 13.3V, limit 13.5V. It passes only if the fuse opens in the 8µs that TI gives as typical | Simulated |
+| Blower pin shorted to RJ45 pins 3, 6 and 7 | Every chip pin stays inside its limits | Simulated |
+| **RJ45 pin 5 shorted to ground** | **Pin 5 dips to -1.2V for a few microseconds. U4 is rated to -0.3V.** D8 and C23 are the protection TI recommends | Simulated, needs a bench test |
+| 1.7A blower switched on and off | Output rises by up to 0.23V, not enough to trip the fuse | Simulated |
+| 8kV ESD into probe, tach, servo and thermocouple pins | Chip pins stay inside limits | Simulated, simple clamp model |
+| Screen I2C edges | Under 1µs up to 200pF of cable at 100kHz | Simulated |
 
 ## Bench only
 
-1. Stability of both converters, and their voltage dip and overshoot when the load changes. The blower fuse trips as little as 0.39V above the highest setting, so check that switching off a 1.5A blower doesn't trip it.
-2. Real temperatures of U3, U5, the RJ45 contacts and the ESP32 board in the closed case, and the hottest weather that keeps the case air under 65°C.
-3. The fuse's overvoltage cutoff time. TI gives only a typical 2µs.
-4. ESD on the finished board. The fan speed output (pin 1) is the weakest pin.
+1. Stability of both converters. The chip's internal compensation limits which output capacitors work.
+2. Real temperatures of U1, U3, U4, the RJ45 contacts and the ESP32 board in the closed case.
+3. The fuses' overvoltage cutoff time.
+4. ESD on the finished board.
 5. Each RJ45 short with real cables and blowers.
-6. Whether the two fuses' current readings add correctly, including with the blower fuse unpowered. TI doesn't describe this. Removing R46 separates them.
+6. The heartbeat timer's length at 3.3V.
 7. Wet probe jacks, and grounded thermocouples on several chargers.
+8. Weak, 5V-only and 9V-only chargers.
 
 ## Running them
 
-`python3 calcs.py` needs only Python. `python3 sims.py` needs ngspice and numpy.
+`python3 calcs.py` needs only Python. `python3 sims.py` needs ngspice and numpy, and takes about 20 seconds. Add `ripple`, `start`, `steps`, `faults`, `esd` or `bus` to run one group.

@@ -1,89 +1,84 @@
 Qty,References,Value,Part number,Maker,Footprint
-1,J1,"USB-C, USB 2.0",USB4105-GF-A,GCT,Connector_USB:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal
-1,F1,5A 32V,0440005.WRA,Littelfuse,Fuse:Fuse_1206_3216Metric
-1,U1,TPS25730AD,TPS25730ADREFR,TI,Package_DFN_QFN:Texas_REF0038A_WQFN-38-2EP_6x4mm_P0.4
-28,R1 R11 R14 R18 R21 R23 R33 R37 R38 R40 R41 R43 R44 R49 R50 R52 R56 R58 R60 R71 R72 R82 R83 R85 R88 R90 R92 R94,10k 1%,,,Resistor_SMD:R_0603_1608Metric
-11,R2 R4 R6 R8 R25 R31 R36 R63 R65 R67 R69,10k 0.1%,,,Resistor_SMD:R_0603_1608Metric
-1,R3,2.32k 0.1%,,,Resistor_SMD:R_0603_1608Metric
-1,R5,4.32k 0.1%,,,Resistor_SMD:R_0603_1608Metric
-1,R7,1.21k 0.1%,,,Resistor_SMD:R_0603_1608Metric
-1,R9,499 0.1%,,,Resistor_SMD:R_0603_1608Metric
-1,D1,TVS2200,TVS2200DRVR,TI,Package_SON:WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm
-3,D2 D5 D9,40V 3A Schottky,B340B-13-F,Diodes Inc,Diode_SMD:D_SMB
-3,C1 C42 C43,1u 50V X7R,,,Capacitor_SMD:C_0805_2012Metric
-4,C2 C3 C64 C67,10u 16V X7R,,,Capacitor_SMD:C_0805_2012Metric
-1,C4,47u 35V,EEH-ZC1V470P,Panasonic,Capacitor_SMD:CP_Elec_6.3x5.8
-10,D3 D6 D7 D12 D13 D14 D15 D16 D17 D18,ESD2CAN24-Q1,ESD2CAN24DBZRQ1,TI,Package_TO_SOT_SMD:SOT-23
-2,C5 C6,330p 50V C0G,,,Capacitor_SMD:C_0603_1608Metric
-1,U2,TPD2S703-Q1,TPD2S703QDGSRQ1,TI,Package_SO:VSSOP-10_3x3mm_P0.5mm
-1,C7,4.7u 16V X7R,,,Capacitor_SMD:C_0805_2012Metric
-4,C8 C20 C29 C39,1u 25V X7R,,,Capacitor_SMD:C_0603_1608Metric
-1,R10,62k 1%,,,Resistor_SMD:R_0603_1608Metric
-28,C9 C10 C18 C19 C25 C28 C37 C38 C40 C44 C45 C46 C47 C48 C50 C53 C55 C56 C57 C58 C62 C63 C65 C66 C68 C69 C70 C71,100n 50V X7R,,,Capacitor_SMD:C_0603_1608Metric
-1,TP1,VBUS,,,TestPoint:TestPoint_Pad_D1.5mm
-1,TP2,VSW,,,TestPoint:TestPoint_Pad_D1.5mm
-2,TP3 TP7,GND,,,TestPoint:TestPoint_Pad_D1.5mm
-1,TP4,3V3,,,TestPoint:TestPoint_Pad_D1.5mm
-2,U3 U5,LM61430-Q1,LM61430AASQRJRRQ1,TI,hm:TI_RJR0014A_VQFN-HR-14_4x3.5mm
-2,R12 R24,33.2k 1%,,,Resistor_SMD:R_0603_1608Metric
-1,L1,10uH 7A,XAL6060-103MEC,Coilcraft,Inductor_SMD:L_Coilcraft_XAL6060-XXX
-1,R13,40.2k 1%,,,Resistor_SMD:R_0603_1608Metric
-12,C11 C12 C13 C14 C26 C27 C30 C31 C32 C33 C51 C52,22u 25V X7R,,,Capacitor_SMD:C_1210_3225Metric
-3,C15 C34 C35,100u 25V,EEH-ZC1E101XP,Panasonic,Capacitor_SMD:CP_Elec_6.3x7.7
-3,C16 C17 C36,10u 50V X7R,,,Capacitor_SMD:C_1210_3225Metric
-1,Q1,DMP4025SFGQ,DMP4025SFGQ-7,Diodes Inc,Package_SON:Diodes_PowerDI3333-8
-1,R15,100k 1%,,,Resistor_SMD:R_0603_1608Metric
-1,R16,22k 1%,,,Resistor_SMD:R_0603_1608Metric
-1,C21,220n 50V X7R,,,Capacitor_SMD:C_0603_1608Metric
-4,C22 C24 C49 C61,10n 50V X7R,,,Capacitor_SMD:C_0603_1608Metric
-1,C23,4.7u 50V X7R,,,Capacitor_SMD:C_1210_3225Metric
-1,R17,10k 1% 0.5W,,,Resistor_SMD:R_1206_3216Metric
-1,U4,TPS25940A-Q1,TPS25940AQRVCRQ1,TI,hm:TI_RVC0020A_WQFN-20_3x4mm
-2,R19 R81,75k 1%,,,Resistor_SMD:R_0603_1608Metric
-1,R20,29.4k 1%,,,Resistor_SMD:R_0603_1608Metric
-3,R22 R34 R48,49.9k 1%,,,Resistor_SMD:R_0603_1608Metric
-1,TP5,5V_RAW,,,TestPoint:TestPoint_Pad_D1.5mm
-1,TP6,5V,,,TestPoint:TestPoint_Pad_D1.5mm
-1,L2,15uH 6A,XAL6060-153MEC,Coilcraft,Inductor_SMD:L_Coilcraft_XAL6060-XXX
-1,R26,1.18k 0.1%,,,Resistor_SMD:R_0603_1608Metric
-2,R27 R28,2.21k 0.1%,,,Resistor_SMD:R_0603_1608Metric
-1,R29,4.7k 1% 0.5W,,,Resistor_SMD:R_1206_3216Metric
-1,R30,95.3k 0.1%,,,Resistor_SMD:R_0603_1608Metric
-1,R32,39k 1%,,,Resistor_SMD:R_0603_1608Metric
-2,U6 U11,TPS25940L-Q1,TPS25940LQRVCRQ1,TI,hm:TI_RVC0020A_WQFN-20_3x4mm
-1,C41,47n 50V X7R,,,Capacitor_SMD:C_0603_1608Metric
-1,R35,118k 0.1%,,,Resistor_SMD:R_0603_1608Metric
-2,D4 D8,SMBJ13A,SMBJ13A-Q,Bourns or Littelfuse,Diode_SMD:D_SMB
-1,R39,15k 1%,,,Resistor_SMD:R_0603_1608Metric
-1,U7,TPS3431-Q1,TPS3431SQDRBRQ1,TI,Package_SON:VSON-8-1EP_3x3mm_P0.65mm_EP1.65x2.4mm
-1,U8,SN74LVC1G175B-Q1,CLVC1G175BDBVRQ1,TI,Package_TO_SOT_SMD:SOT-23-6
-2,U9 U10,SN74LVC1G08-Q1,SN74LVC1G08QDBVRQ1,TI,Package_TO_SOT_SMD:SOT-23-5
-7,R42 R64 R66 R68 R70 R75 R76,2.2k 1%,,,Resistor_SMD:R_0603_1608Metric
-6,R45 R51 R77 R78 R79 R80,4.7k 1%,,,Resistor_SMD:R_0603_1608Metric
+1,J1,15V IN,1715721,Phoenix Contact,"TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal"
+1,F1,5A slow 5x20mm,0218005.MXP in 2x 01110501Z,Littelfuse,Fuse:Fuseholder_Clip-5x20mm_Littelfuse_111_Inline_P20.00x5.00mm_D1.05mm_Horizontal
+1,D1,P6KE24A,P6KE24A-E3/54,Vishay,Diode_THT:D_DO-15_P12.70mm_Horizontal
+9,C1 C7 C10 C13 C16 C17 C20 C23 C38,1u 50V X7R,RCER71H105K2M1H03A,Murata,Capacitor_THT:C_Disc_D6.0mm_W4.4mm_P5.00mm
+1,Q1,IRF4905,IRF4905PBF,Infineon,Package_TO_SOT_THT:TO-220-3_Vertical
+1,L3,10uH 4.7A,7447452100,Wurth Elektronik,Inductor_THT:L_Radial_D9.5mm_P5.00mm_Fastron_07HVP
+1,R1,470k 1%,MFR-25FRF52-470K,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,R2,220k 1%,MFR-25FRF52-220K,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,C2,470n 50V X7R,C330C474K5R5TA,KEMET,Capacitor_THT:C_Rect_L7.2mm_W4.5mm_P5.00mm
+1,C3,47n 50V X7R,C320C473K5R5TA,KEMET,Capacitor_THT:C_Disc_D5.1mm_W3.2mm_P5.00mm
+1,D2,9.1V 0.5W,BZX79C9V1,onsemi,Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal
+1,R3,3.9k 1%,MFR-25FRF52-3K9,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+5,R4 R71 R73 R75 R77,3.3k 1%,MFR-25FRF52-3K3,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+3,R80 R13 R33,33.2k 1%,MFR-25FRF52-33K2,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+2,Q2 Q4,2N3904,2N3904BU,onsemi,Package_TO_SOT_THT:TO-92L_Inline_Wide
+10,R5 R19 R30 R36 R62 R63 R64 R65 R66 R67,4.7k 1%,MFR-25FRF52-4K7,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,D3,Green 3mm,WP710A10SGD,Kingbright,LED_THT:LED_D3.0mm
+1,R6,62k 1%,MFR-25FRF52-62K,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+19,R7 R12 R14 R21 R25 R26 R28 R29 R34 R35 R37 R41 R43 R45 R69 R72 R74 R76 R78,10k 1%,MFR-25FRF52-10K,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+18,C4 C21 C25 C26 C27 C30 C33 C34 C35 C36 C37 C39 C40 C42 C44 C45 C46 C47,100n 50V X7R,C320C104K5R5TA,KEMET,Capacitor_THT:C_Disc_D5.1mm_W3.2mm_P5.00mm
+1,TP1,VIN,,,TestPoint:TestPoint_THTPad_D2.0mm_Drill1.0mm
+1,TP2,V15,,,TestPoint:TestPoint_THTPad_D2.0mm_Drill1.0mm
+2,TP3 TP7,GND,,,TestPoint:TestPoint_THTPad_D2.0mm_Drill1.0mm
+1,TP4,3V3,,,TestPoint:TestPoint_THTPad_D2.0mm_Drill1.0mm
+2,U1 U3,LM2676T-ADJ,LM2676T-ADJ/NOPB,TI,Package_TO_SOT_THT:TO-220-7_P2.54x5.08mm_StaggerOdd_Lead3.08mm_Vertical
+5,C5 C11 C14 C22 C28,10n 50V X7R,C320C103K5R5TA,KEMET,Capacitor_THT:C_Disc_D5.1mm_W3.2mm_P5.00mm
+8,C6 C8 C9 C12 C15 C18 C19 C29,330u 35V,EEU-FR1V331U,Panasonic,Capacitor_THT:CP_Radial_D10.0mm_P5.00mm
+6,D4 D5 D6 D8 D14 D16,60V 5A Schottky,SB560-E3/54,Vishay,Diode_THT:D_DO-201AD_P15.24mm_Horizontal
+2,L1 L2,33uH 5A,2100LL-330-H-RC,Bourns,Inductor_THT:L_Toroid_Horizontal_D21.8mm_P19.10mm_Bourns_2100
+1,R8,3.32k 1%,MFR-25FRF52-3K32,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+7,R9 R31 R38 R42 R47 R68 R70,1k 1%,MFR-25FRF52-1K,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,U2,TPS25921A,TPS25921AD,TI,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm
+1,R10,113k 1%,MFR-25FRF52-113K,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,R11,22k 1%,MFR-25FRF52-22K,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,TP5,5V_RAW,,,TestPoint:TestPoint_THTPad_D2.0mm_Drill1.0mm
+1,TP6,5V,,,TestPoint:TestPoint_THTPad_D2.0mm_Drill1.0mm
+5,R15 R48 R50 R52 R54,10k 0.1%,YR1B10KCC,TE Connectivity,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,R16,1.54k 0.1%,YR1B1K54CC,TE Connectivity,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+3,R17 R18 R79,2.49k 0.1%,RNF14BTE2K49,Stackpole,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,R20,39k 1%,MFR-25FRF52-39K,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+2,U4 U7,TPS25921L,TPS25921LD,TI,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm
+1,R22,158k 1%,MFR-25FRF52-158K,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,R23,100k 0.1%,YR1B100KCC,TE Connectivity,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,R24,12.7k 0.1%,YR1B12K7CC,TE Connectivity,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+2,D7 D15,P6KE15A,P6KE15A,Littelfuse,Diode_THT:D_DO-15_P12.70mm_Horizontal
+1,U5,CD74HC123E,CD74HC123E,TI,Package_DIP:DIP-16_W7.62mm_LongPads
+1,U6,SN74HC08N,SN74HC08N,TI,Package_DIP:DIP-14_W7.62mm_LongPads
+1,R27,150k 1%,MFR-25FRF52-150K,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,C24,4.7u 25V X7R,RCER71E475K2M1H03A,Murata,Capacitor_THT:C_Disc_D7.5mm_W5.0mm_P5.00mm
+5,D9 D17 D18 D19 D20,BAT85,BAT85S-TAP,Vishay,Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal
 1,J2,"RJ45, no magnetics",RJHSE-5380,Amphenol,Connector_RJ:RJ45_Amphenol_RJHSE5380
-2,R201 R202,0R 2A DNP,CRCW12060000Z0EAHP,Vishay,Resistor_SMD:R_1206_3216Metric
-1,R46,0R,,,Resistor_SMD:R_0603_1608Metric
-1,R47,88.7k 1%,,,Resistor_SMD:R_0603_1608Metric
-6,R53 R57 R62 R74 R84 R86,1k 1%,,,Resistor_SMD:R_0603_1608Metric
-1,U12,SN74AHCT1G125-Q1,CAHCT1G125QDBVRQ1,TI,Package_TO_SOT_SMD:SOT-23-5
-1,R54,100 1%,,,Resistor_SMD:R_0603_1608Metric
-2,D10 D11,BAT54S,BAT54S-7-F,Diodes Inc,Package_TO_SOT_SMD:SOT-23
-1,R55,1k 1% 0.5W,,,Resistor_SMD:R_1206_3216Metric
-4,Q2 Q4 Q5 Q6,BSS138,BSS138Q-7-F,Diodes Inc,Package_TO_SOT_SMD:SOT-23
-1,Q3,MMBT3904,MMBT3904-7-F,Diodes Inc,Package_TO_SOT_SMD:SOT-23
-1,R59,82 1%,,,Resistor_SMD:R_0603_1608Metric
-1,R61,47k 1%,,,Resistor_SMD:R_0603_1608Metric
-3,C54 C59 C60,1n 50V C0G,,,Capacitor_SMD:C_0603_1608Metric
-1,J3,Pit probe,MJ1-2503A,Same Sky (CUI),hm:CUI_MJ1-2503A
-1,J4,Food 1,MJ1-2503A,Same Sky (CUI),hm:CUI_MJ1-2503A
-1,J5,Food 2,MJ1-2503A,Same Sky (CUI),hm:CUI_MJ1-2503A
-1,J6,Food 3,MJ1-2503A,Same Sky (CUI),hm:CUI_MJ1-2503A
-1,J7,Type K miniature socket,PCC-SMP-K,Omega,hm:Omega_PCC-SMP
-1,U13,AD8495CRMZ,AD8495CRMZ,Analog Devices,Package_SO:MSOP-8_3x3mm_P0.65mm
-1,R73,1M 1%,,,Resistor_SMD:R_0603_1608Metric
-2,U14 U15,ADS1115-Q1,ADS1115BQDGSRQ1,TI,Package_SO:VSSOP-10_3x3mm_P0.5mm
-1,FB1,600R 0.5A,,,Inductor_SMD:L_0603_1608Metric
-1,U16,ESP32-S3-DevKitC-1-N16R8,ESP32-S3-DevKitC-1-N16R8,Espressif,hm:ESP32-S3-DevKitC-1_sockets
-1,U17,TPS2553-Q1,TPS2553QDBVRQ1,TI,Package_TO_SOT_SMD:SOT-23-6
-4,R87 R89 R91 R93,3.3k 1%,,,Resistor_SMD:R_0603_1608Metric
-1,J8,2x7 header,,,Connector_PinHeader_2.54mm:PinHeader_2x07_P2.54mm_Vertical
+2,R201 R202,wire link DNP,,,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,R200,0.05R 1% 1W,MSR1-0R05F1,Riedon (Bourns),Resistor_THT:R_Bare_Metal_Element_L12.4mm_W4.8mm_P11.40mm
+10,D10 D11 D12 D13 D21 D22 D23 D24 D25 D26,P4KE18CA,P4KE18CA,Littelfuse,Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal
+1,R32,95.3k 1%,MFR-25FRF52-95K3,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,U8,SN74AHCT125N,SN74AHCT125N,TI,Package_DIP:DIP-14_W7.62mm_LongPads
+1,R39,100 1%,MFR-25FRF52-100R,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,R40,1k 1% 0.6W,MBB02070C1001FCT00,Vishay,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+2,C31 C32,1n 50V C0G,C320C102J5G5TA,KEMET,Capacitor_THT:C_Disc_D5.1mm_W3.2mm_P5.00mm
+4,Q3 Q5 Q6 Q7,TN0604N3,TN0604N3-G,Microchip,Package_TO_SOT_THT:TO-92L_Inline_Wide
+1,R44,82 1%,MFR-25FRF52-82R,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,R46,47k 1%,MFR-25FRF52-47K,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,J3,Pit probe,"SJ1-2503A, or MJ1-2503A",Same Sky (CUI),hm:SameSky_SJ1_MJ1-2503A
+6,R49 R51 R53 R55 R56 R57,2.2k 1%,MFR-25FRF52-2K2,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,J4,Food 1,"SJ1-2503A, or MJ1-2503A",Same Sky (CUI),hm:SameSky_SJ1_MJ1-2503A
+1,J5,Food 2,"SJ1-2503A, or MJ1-2503A",Same Sky (CUI),hm:SameSky_SJ1_MJ1-2503A
+1,J6,Food 3,"SJ1-2503A, or MJ1-2503A",Same Sky (CUI),hm:SameSky_SJ1_MJ1-2503A
+1,J7,Type K miniature socket,PCC-SMP-K-5 (pack of 5),Omega,hm:Omega_PCC-SMP
+1,J9,"Bare wires, optional DNP",1715721,Phoenix Contact,"TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal"
+1,R58,1M 1%,MFR-25FRF52-1M,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,R59,10M 5%,CFR-25JB-52-10M,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,R60,32.4k 1%,MFR-25FRF52-32K4,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+1,RT1,10k 1% NTC,B57861S0103F040,TDK EPCOS,Capacitor_THT:C_Disc_D3.0mm_W2.0mm_P2.50mm
+2,U9 U10,ADS1115 board,1085 or any ADS1115 board with the same 10 pins,Adafruit,Connector_PinSocket_2.54mm:PinSocket_1x10_P2.54mm_Vertical
+1,R61,10 1%,MFR-25FRF52-10R,Yageo,Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal
+2,C41 C43,47u 50V,EEU-FR1H470,Panasonic,Capacitor_THT:CP_Radial_D6.3mm_P2.50mm
+1,U11,ESP32-S3-DevKitC-1-N16R8,ESP32-S3-DevKitC-1-N16R8,Espressif,hm:ESP32-S3-DevKitC-1_sockets
+1,F2,0.5A resettable,MF-RHT050-0,Bourns,Fuse:Fuse_Bourns_MF-RHT050
+1,J8,2x7 header,67997-414HLF,Amphenol,Connector_PinHeader_2.54mm:PinHeader_2x07_P2.54mm_Vertical
+2,for U1 U3,"Clip-on heatsink for TO-220, 24.4C/W",577202B00000G,Boyd (Aavid),Not on the board
+1,wires to J1,"USB-C power board, 15V switch on, ISet trace cut",5991,Adafruit,Not on the board
+2,for U11,"1x22 socket, 2.54mm",PPTC221LFBN-RC,Sullins,Not on the board
+2,for U9 U10,"1x10 socket, 2.54mm",PPTC101LFBN-RC,Sullins,Not on the board
