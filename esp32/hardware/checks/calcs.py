@@ -15,7 +15,7 @@ def farad(s): m = re.match(r"([\d.]+)([unp])", s); return float(m[1]) * {"u": 1e
 fitted = lambda r: "DNP" not in val[r]
 def res(a, b):
     if {a, b} == {"OVPB", "GND"}: return res(a, "OVPB_LO") + res("OVPB_LO", b)   # two resistors in series
-    r = [x for x in val if re.match(r"R\d", x) and fitted(x) and {pins.get((x, "1")), pins.get((x, "2"))} == {a, b}]; assert len(r) == 1, (a, b, r); return ohm(val[r[0]])
+    r = [x for x in val if re.match(r"R\d", x) and fitted(x) and {pins.get((x, "1")), pins.get((x, "2"))} == {a, b}]; assert len(r) == 1 or (len(r) == 2 and "FBB" in (a, b)), (a, b, r); return 1 / sum(1 / ohm(val[x]) for x in r)   # R16 and R97 are in parallel
 def head(t): print("\n" + t + "\n" + "-" * len(t))
 def check(what, v, unit, lo=None, hi=None, note=""):
     ok = (lo is None or v >= lo) and (hi is None or v <= hi); (ok or bad.append(what))
@@ -45,7 +45,7 @@ check("Blower current limit, lowest", IB[0], "A", lo=1.5, note=f"nominal {IB[1]:
 Rz, Rh = res("ON_REF", "ON_BASE"), res("Q1_OUT", "ON_BASE")
 on = lambda vz, vbe: vz + vbe + Rz * (vbe / res("ON_BASE", "GND") + vbe / Rh + 5e-6)
 off = lambda vbe: vbe * (1 + Rh / res("ON_BASE", "GND"))          # once Q1 is on, R80 from the output holds it on alone
-ZEN = (8.5 - .15, 9.6)       # BZX79C9V1: 8.5 to 9.6V at 5mA, a little less at the 0.2mA here (assumed)
+ZEN = (8.5 - .15, 9.6)       # BZT52C9V1: 8.5 to 9.6V at 5mA, a little less at the 0.2mA here (assumed)
 check("Q1 stays off on a 9V charger (9.45V)", on(ZEN[0], .55), "V", lo=9.5); check("Q1 turns on below the lowest 12V supply (11.4V)", on(ZEN[1], .7), "V", hi=11.4)
 check("Q1 turns off again, lowest", off(.5), "V", lo=5, note="the 5V supply has already failed here, so the load is gone"); check("Q1 turns off again, highest", off(.72), "V", hi=9, note="well below the turn-on point, so Q1 is never left half on")
 rg = res("Q1_GATE", "Q1_PULL") ; rs = res("VIN", "Q1_GATE"); f = rs / (rs + rg)
@@ -116,7 +116,7 @@ H = [ # ref, what, highest continuous W, worst fault or peak W, C/W, max C, sour
  ("U7", "Servo fuse", .131 * .3 ** 2, .131 * IS[2] ** 2, 52.7, 125, "TI, pad soldered down"),
  ("U4 fault", "Blower overload, pin 5 pulled down to 6V", .131 * 1.5 ** 2, 5.5 * IB[1], 52.7, 125, "TI, pad soldered down. Shuts itself off"),
  ("U7 fault", "Servo stalled hard, pin 3 pulled down to 2V", .01, 3.2 * IS[1], 52.7, 125, "TI, pad soldered down. Shuts itself off"),
- ("Q1", "Input transistor", .02 * 1.7 * 1.7 ** 2, 1.0, 62, 175, "Infineon. Worst: weak supply, 1W allowed in sims.py"),
+ ("Q1", "Input transistor", .02 * 1.7 * 1.7 ** 2, 1.0, 50, 175, "Vishay, tab soldered to copper. Worst: weak supply, 1W allowed in sims.py"),
  ("D4", "5V converter diode", di(15, 5.2, .75, .42, 58), di(15, 5.2, T5, .48, 58), 58, 150, "simulated on this board, alone. Leakage included"),
  ("D6", "Blower converter diode, half speed", max(di(15, v, 1.5, .46, 58) for v in (6, 8, 11.4)), max(di(15, v, IB[2], .48, 58) for v in (6, 8, 11.4)), 58, 150, "simulated on this board, alone. Leakage included"),
  ("D5", "Diode to +5V", .45 * i5[0], .5 * i5[1], 80, 150, "assumed"),
@@ -124,12 +124,12 @@ H = [ # ref, what, highest continuous W, worst fault or peak W, C/W, max C, sour
  ("L1", "5V inductor", .030 * 1.4 * .75 ** 2 + .15, .030 * 1.4 * T5 ** 2 + .2, 40, 125, "assumed; core loss assumed"),
  ("L2", "Blower inductor", .030 * 1.4 * 1.5 ** 2 + .2, .030 * 1.4 * IB[2] ** 2 + .2, 40, 125, "assumed; core loss assumed"),
  ("F1", "Input fuse", .02 * 1.7 ** 2, .02 * 2.6 ** 2, 100, 125, "assumed"),
- ("R200", "Cable current sensing resistor", .05 * 1.5 ** 2, .05 * (IB[2] + IS[2]) ** 2, 100, 175, "assumed"),
+ ("R200", "Cable current sensing resistor", .05 * 1.5 ** 2, .05 * (IB[2] + IS[2]) ** 2, 100, 170, "assumed"),
  ("U12", "USB-C 15V chip", .029 * 1.7 ** 2, .029 * 9, 57.4, 125, "TI"),
  ("ESP32 reg.", "3.3V regulator on the ESP32 board, normal Wi-Fi", 1.4 * .13, 1.6 * .20, 117, 125, "SG Micro"),
  ("  same", "  radio transmitting nonstop (test mode only)", 1.4 * .34, 1.5 * .37, 117, 125, "SG Micro"),
  ("Q3", "Fan speed output, cable shorted to 12V", .001, .7 / res("FAN_SENSE", "GND") * 12.8, 350, 150, "onsemi"),
- ("R40", "Servo signal resistor, cable shorted to 12V", .001, 13.2 ** 2 / 1e3, 130, 155, "assumed"),
+ ("R40", "Servo signal resistor, cable shorted to 12V", .001, 13.2 ** 2 / 1.2e3, 250, 155, "assumed, 1206"),
  ("U5,U6,U8", "Logic (each)", .001, .005, 80, 125, "assumed")]
 print(f"{'part':10s} {'':50s} {'steady':>7s} {'worst':>7s} {'temp':>5s} {'max':>4s} {'used':>5s}")
 for ref, what, p0, p1, th, tm, src in H:
@@ -152,7 +152,7 @@ t = res("TACH_IN", "TACH_CLAMP") + res("+3V3", "TACH_IN"); hi("Tach to ESP32", V
 hi("Button released", V - 13.3e3 * 1e-6, .75 * V); lo("Button pressed", .05, .25 * V); hi("Small MOSFET gates (BSS138, 1.5V largest threshold)", V, 2.75)
 check("Fan speed output low level at a 4-wire fan's 5mA", .005 * (res("FAN_SENSE", "GND") + res("FAN_PWM_OUT", "FAN_DRAIN") + 10), "V", hi=.8)
 rp = res("+3V3", "SDA"); check("Probe bus sink current", 3.4 / rp * 1e3, "mA", hi=3); check("Probe bus rise time, 100pF of tracks and pins", .8473 * rp * 100e-12 * 1e9, "ns", hi=1000, note="100kHz bus")
-check("Screen bus sink current, with 4.7k on the screen board too", (5.2 / res("PANEL_5V", "SDA_5V") + 5.2 / 4.7e3 + 3.4 / res("+3V3", "PANEL_SDA")) * 1e3, "mA", hi=3.1, note="PCF8574 is specified at 3 mA")
+check("Screen bus sink current", (5.2 / res("PANEL_5V", "SDA_5V") + 3.4 / res("+3V3", "PANEL_SDA")) * 1e3, "mA", hi=3.1, note="PCF8574 is specified at 3 mA")
 check("Pin 5 voltage reading at the ESP32, 13.5V", nv("BLW_V_ADC", 1), "V", hi=3.0); check("15V reading at the ESP32 at 21V", nv("VSW_SENSE", 1), "V", hi=3.0); check("Cable current reading, both fuses at their limits", (IB[2] + IS[2]) * .05, "V", hi=.256)
 k, r, c = .45, res("+3V3", "WDT_RC"), 4.7e-6; print(f"info Heartbeat timer: {k * r * c:.2f}s nominal")
 check("Heartbeat timer, shortest (capacitor -30%)", k * .9 * r * .99 * c * .7, "s", lo=.18, note="firmware beats at least every 0.10s"); check("Heartbeat timer, longest", .5 * 1.1 * r * 1.01 * c * 1.15, "s", hi=.6)

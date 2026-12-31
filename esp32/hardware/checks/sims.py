@@ -11,7 +11,7 @@ MOD = """
 .model DSCH D(IS=5u N=1.05 RS=0.03 CJO=400p BV=60 IBV=1m)
 .model DBAT D(IS=0.2u N=1.05 RS=5 CJO=10p BV=30 IBV=10u)
 .model DTVS15 D(IS=1n N=1.1 RS=0.21 CJO=2n BV=15 IBV=1m)
-.model PIRF PMOS(LEVEL=1 VTO=-3 KP=20 RD=8m RS=4m)
+.model PSW PMOS(LEVEL=1 VTO=-2 KP=110 RD=8m RS=3m)
 .model NBJT NPN(IS=1e-14 BF=150 CJE=8p CJC=4p TF=0.4n)
 .model DZ10 D(IS=1n N=1.3 RS=8 BV=10 IBV=5m)
 """
@@ -76,7 +76,7 @@ R8 raw5 fb5 11k
 R9 fb5 0 2k
 C98 fb5 0 5p IC=0.8
 R15 rawb fbb 10k
-R16 fbb 0 887
+R16 fbb 0 882.4
 R18 fbb vf 2.49k
 R17 vf vset 2.49k
 Vset vset 0 PULSE(0 3.3 0 20n 20n 25u 50u)
@@ -119,8 +119,8 @@ R200 cg 0 0.05
 R31 cg cs 1k
 C27 cs 0 100n IC={iblow * .05}
 R23 rawb ov 100k
-R24 ov 0 10.499k
-C97 ov 0 10p IC={vset * 10.499 / 110.499}
+R24 ov 0 10.51k
+C97 ov 0 10p IC={vset * 10.51 / 110.51}
 Rs1 v15 vs 62k
 Rs2 vs 0 10k
 C4 vs 0 100n IC={vin * 10 / 72}
@@ -222,17 +222,17 @@ L0 a vi 0.8u
 C1 vi 0 1u
 C48 vi c48x 68u
 R48 c48x 0 0.13
-Mq qd g vi vi PIRF W=1 L=1
+Mq qd g vi vi PSW W=1 L=1
 Dq qd vi DSCHB
 L3 qd l3x 10u
 R93b l3x v15 0.02
 R93a qd v15 10k
 .model DSCHB D(IS=1n)
 R1 vi g 470k
-C2 vi g 470n
+C2 vi g 800n
 C3 g qd 47n
-Cgs vi g 3.4n
-Cgd g qd 0.6n
+Cgs vi g 4.4n
+Cgd g qd 0.4n
 R2 g pull 220k
 D2 0 vi DTVS22
 .model DTVS22 D(IS=1n RS=0.05 BV=24.5 IBV=1m)
@@ -317,7 +317,7 @@ CABLE = "R1 b c 0.3\nL1 c d 1.4u\nS1 d {n} k 0 SW1\nVk k 0 PWL(0 0 1u 0 1.05u 1)
 def f():
     o = []
     for y in (5, 0):
-        r = run("V1 b 0 13.3\n" + CABLE.format(n="p6") + f"R2 p6 k6 1k\nD1 k6 v5 DBAT\nD2 0 k6 DBAT\nR3 y k6 100\nV5 v5 0 4.8\nVy y 0 {y * .96}\n.tran 5n 60u 0 5n", ["v(k6)", "v(p6)", "i(vy)"])
+        r = run("V1 b 0 13.3\n" + CABLE.format(n="p6") + f"R2 p6 k6 1.2k\nD1 k6 v5 DBAT\nD2 0 k6 DBAT\nR3 y k6 100\nV5 v5 0 4.8\nVy y 0 {y * .96}\n.tran 5n 60u 0 5n", ["v(k6)", "v(p6)", "i(vy)"])
         if y: o.append(row("Pin 5 to pin 6 (servo)", "clamp voltage, buffer high", r["v(k6)"].max(), "V", hi=5.5))
         else: o += [row("Pin 5 to pin 6 (servo)", "steady power in the 1k resistor", (r["v(p6)"][-1] - r["v(k6)"][-1]) ** 2, "mW", hi=300), row("Pin 5 to pin 6 (servo)", "current into the buffer output", abs(r["i(vy)"][-1]) * 1e3, "mA", hi=20)]
     r = run("V1 b 0 13.3\n" + CABLE.format(n="p7") + "R2 p7 tc 47k\nR4 v3 p7 10k\nD1 tc v3 DBAT\nD2 0 tc DBAT\nR3 tc g 1k\nC1 g 0 1n\nV3 v3 0 3.3\n.tran 5n 60u 0 5n", ["v(g)", "i(v3)"])
@@ -361,7 +361,7 @@ for a in E_:
     @job("esd")
     def f(a=a): return [esd(*a)]
 @job("esd")
-def f(): return [esd("R3 j c 1k\nD3 c v DBAT\nD4 0 c DBAT\nV3 v 0 5\nC9 c 0 1n IC=0\nR4 c y 100\nD5 y v DINT\n.model DINT D(IS=1f)\nB9 q 0 V = (V(c)-V(y))*10", "v(q)", "servo signal: current into the buffer", "mA", 20)]
+def f(): return [esd("R3 j c 1.2k\nD3 c v DBAT\nD4 0 c DBAT\nV3 v 0 5\nC9 c 0 1n IC=0\nR4 c y 100\nD5 y v DINT\n.model DINT D(IS=1f)\nB9 q 0 V = (V(c)-V(y))*10", "v(q)", "servo signal: current into the buffer", "mA", 20)]
 
 # ---------------------------------------------------------------- screen I2C edge speed through the level shifter
 for c in ("50p", "100p", "200p"):

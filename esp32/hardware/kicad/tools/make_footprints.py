@@ -4,6 +4,7 @@ Sources, all in mm:
  MJ1-2502: the recommended layout in Same Sky's datasheet, 2024-09-12.
  SRP1038A: the recommended layout in Bourns' datasheet.
  PCC-SMP: Bryan Mayland's HeaterMeter v4.3.5 library (eagle/Base/HeaterMeterPI.pretty), compared with Digi-Key's.
+ NHD-0216K1Z: Newhaven's drawing: 80 x 36, holes 75 x 31, 16 pins at 2.54 with pin 1 at 8.0 from the left and 2.5 from the top.
  ESP32-S3-DevKitC-1: Espressif's KiCad library: two rows of 22 pins, 22.86 apart. Pads 23-44 here follow header J3 from the antenna end."""
 import os
 from schlib import uid
@@ -44,4 +45,10 @@ for i in range(22):
 for x in (0, 22.86): f.box(x - 1.27, -1.27, x + 1.27, 54.61, "F.SilkS"); f.box(x - 1.52, -1.52, x + 1.52, 54.86, "F.CrtYd", .05)
 f.box(-1.32, -1.1, 24.18, 62.8, "F.Fab", .1); f.box(2.43, -7.01, 20.43, -1.1, "F.Fab", .1)
 f.save(56, 58)
+f = F("LCD_16x2_80x36mm", "16x2 character screen, 80 x 36mm, Newhaven NHD-0216K1Z and the many modules of the same size. On 6mm standoffs with M2.5 screws; the unnumbered holes take the screws. Drawn as seen from the screen's front", "through_hole")
+for i in range(16): f.hole(i + 1, round(2.54 * i, 2), 0, 1.8, 1.8, 1.0, shape="rect" if i == 0 else None)
+for x in (-5.5, 69.5):
+    for y in (0, 31): f.o.append(f'(pad "" np_thru_hole circle (at {x} {y}) (size 2.7 2.7) (drill 2.7) (layers "*.Cu" "*.Mask") {f.u()})')
+f.box(-8, -2.5, 72, 33.5, "F.SilkS"); f.box(-8, -2.5, 72, 33.5, "F.Fab", .1); f.box(-1, 7.5, 65, 23.5, "F.Fab", .1); f.box(-8.25, -2.75, 72.25, 33.75, "F.CrtYd", .05)
+f.save(-3.5, 28)
 open(f"{OUT}/../fp-lib-table", "w").write('(fp_lib_table\n  (version 7)\n  (lib (name "hm")(type "KiCad")(uri "${KIPRJMOD}/hm.pretty")(options "")(descr "HeaterMeter ESP32"))\n)\n')
