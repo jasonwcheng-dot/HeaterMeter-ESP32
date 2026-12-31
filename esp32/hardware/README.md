@@ -5,7 +5,8 @@
 - [Schematic (PDF)](schematic.pdf)
 - [KiCad 9 project](kicad/heatermeter-daughter.kicad_sch)
 - [Parts list](kicad/bom.csv)
-- [Schematic checks and simulations](checks/README.md)
+- [Checks and simulations](checks/README.md)
+- [Measurements for case designers](CASE.md)
 
 The ESP32-S3-DevKitC-1 plugs into this board. The board holds the probe jacks, thermocouple socket, RJ45 jack, power supplies and safety cutoff.
 
@@ -36,7 +37,7 @@ Two ready-made parts remain: the ESP32 board and the thermocouple socket. An ear
 | Thermocouple | Second ADS1115 (U10), RT1 | Read directly, without an amplifier. RT1 measures the socket's own temperature |
 | Analog inputs | 2 x TI ADS1115 (U9, U10) | Eight inputs, listed below |
 | Panel power | F2, 0.5A resettable fuse | Screen and buzzer |
-| ESD protection | SMAJ16CA, SMBJ13A, BAT85 | At every connector that leaves the case |
+| ESD protection | SMAJ16CA, SMF16CA, SMBJ13A, BAT85 | At every connector that leaves the case |
 
 The AD8495 thermocouple amplifier of the v4.3 was dropped because every version was out of stock until at least February 2027.
 
@@ -58,7 +59,7 @@ The jacks are chosen to take cable pulls through soldered legs or the case, not 
 | Connector | Type |
 | --- | --- |
 | Power | USB-C, GCT USB4085. All its contacts and its four shell legs are soldered through the board. The charger must offer 15V at 2A or more. One without 15V leaves the unit off. One with 15V below 2A may start it, but can shut off under load. There is no plain 12V input |
-| Damper | RJ45 without magnetics, Amphenol RJHSE-5380, with two locating posts and two soldered shield legs. Marked "DAMPER - NOT ETHERNET" |
+| Damper | RJ45 without magnetics, Amphenol RJHSE-5380, with two locating posts and two soldered shield legs. Marked "DAMPER" on the front and "NOT ETHERNET" on the back, so print that warning on the case too |
 | Thermocouple pit probe | Miniature type K socket, PCC-SMP style as on the v4.3. Pads for an optional screw terminal |
 | Thermistor pit probe, food 1, 2 and 3 | 2.5mm jacks, Same Sky MJ1-2502, with a threaded metal neck and nut. The nut clamps the jack to the case wall, which should be about 1.4mm thick there. The wall needs an open slot or a loose panel, so that the necks can enter |
 | Screen, buttons and buzzer | 2 x 7 pin header to the front panel |
@@ -194,11 +195,11 @@ The breadboard firmware doesn't do these yet. **Don't connect a blower until it 
 | Layer | Copper assumed | Use |
 | --- | --- | --- |
 | Front | 1oz | Parts, signals, power areas |
-| Inner 1 | 0.5oz | Ground, unbroken except for holes |
-| Inner 2 | 0.5oz | Power areas and ground |
+| Inner 1 | 1oz | Ground, unbroken except for holes |
+| Inner 2 | 1oz | Power areas and ground |
 | Back | 1oz | Signals, power areas, ground |
 
-The checks assume 0.21mm between the front and the ground layer, as in JLCPCB's standard four-layer build. Order 1oz inner copper if you want about 6°C less at the hottest parts (simulated).
+The checks assume 0.21mm between the front and the ground layer, as in JLCPCB's standard four-layer build. **Choose 1oz inner copper when ordering.** The standard is 0.5oz, which costs less but leaves U3 almost no margin in the worst simulated case ([checks](checks/README.md#on-the-layout)).
 
 ## Still open
 

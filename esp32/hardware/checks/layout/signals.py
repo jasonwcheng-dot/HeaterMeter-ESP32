@@ -36,13 +36,13 @@ for q in QUIET:
         if mind<2: res.append((par,mind,q,n))
 for par,d,q,n in sorted(res,reverse=True)[:14]: print(f'     {q:12s} beside {n:12s} {par:5.1f} mm within 1mm, nearest {d:.2f} mm (centre to centre)')
 print('\n3. ESD: from each cable pin to its protection, and on to the chip')
-for s,d,name in(('J2.7','D13.1','fan speed'),('J2.1','D10.1','fan PWM'),('J2.6','D12.1','servo signal'),('J2.3','D16.1','servo 5V'),('J2.5','D7.1','blower'),('J3.2','D21.1','pit thermistor'),('J4.2','D22.1','food 1'),('J5.2','D23.1','food 2'),('J6.2','D24.1','food 3'),('J7.1','D25.1','thermocouple +'),('J7.2','D26.1','thermocouple -'),('J1.A4','D1.4','USB power'),('J1.A5','D28.1','USB CC1'),('J1.B5','D28.2','USB CC2')):
+for s,d,name in(('J2.7','D13.1','fan speed'),('J2.1','D10.1','fan PWM'),('J2.2','D11.1','spare pin 2'),('J2.6','D12.1','servo signal'),('J2.3','D16.1','servo 5V'),('J2.5','D7.1','blower'),('J3.2','D21.1','pit thermistor'),('J4.2','D22.1','food 1'),('J5.2','D23.1','food 2'),('J6.2','D24.1','food 3'),('J7.1','D25.1','thermocouple +'),('J7.2','D26.1','thermocouple -'),('J1.A4','D1.4','USB power'),('J1.A5','D28.1','USB CC1'),('J1.B5','D28.2','USB CC2')):
     f=lambda k:next(((x,y,n) for r,p,n,x,y,_ in P if f'{r}.{p}'==k),None); a,b=f(s),f(d)
     if not a or not b: print('?',s,d); continue
     nv=min([math.hypot(x-gx,y-gy) for r,p,n,gx,gy,_ in P if r==d.split('.')[0] and n in('GND','CABLE_GND') for m,x,y,_,_ in V if m==n]+[9]); row(f'{name}: {s} to {d}, straight line',math.hypot(a[0]-b[0],a[1]-b[1]),'mm',hi=16,note=f'nearest ground hole to the part {nv:.1f}mm')
 print('\n4. Radiation from the converters, first 30MHz to 230MHz harmonics')
-for k,A in(('U1',64e-6),('U3',64e-6)):    # hot loop area over a ground plane 0.21mm below: the plane's image cancels most of it
-    h=.21e-3; per=.032; Aeff=per*h; I=1.9; f0=570e3; tr=8e-9; D=.4; worst=-99
+for k,A in(('U1',64e-6),('U3',64e-6)):    # loop of the current and its image in the ground plane. The plane is 0.21mm down, but the parts carry the current about 1mm above it
+    h=1e-3; per=.032; Aeff=per*h; I=1.9; f0=570e3; tr=8e-9; D=.4; worst=-99
     for m in range(53,404):
         f=m*f0; env=2*I*D*min(1,1/(math.pi*D*m))*min(1,1/(math.pi*f*tr)); E=1.316e-14*env*f*f*Aeff/3*2   # small loop, 3m, over a reflecting floor
         dB=20*math.log10(E*1e6); lim=40 if f<230e6 else 47

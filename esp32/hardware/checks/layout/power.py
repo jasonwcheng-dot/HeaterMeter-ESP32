@@ -54,7 +54,8 @@ def solve(net,src,dst,I,lab=''):
     J=[0]*4; mx=[None]*4; far=np.ones(n,bool)
     for l,d,a,b,c in E:
         i=abs(x[a]-x[b])*c/S   # A per mm of width
-        j=np.percentile(i[i>0],99.5) if (i>0).any() else 0; J[l]=max(J[l],j)
+        # idle copper is left out, and so is the last half percent: corners at the pads
+        j=np.percentile(i[i>.1*i.max()],99.5) if (i>0).any() else 0; J[l]=max(J[l],j)
     vm=max([abs(x[na].mean()-x[nb].mean())*c for *_,na,nb,c in vi]+[0])
     print(f"{lab or net:44s} {I:.1f}A {Rr*1e3:6.1f} mOhm {Rr*I*1e3:6.1f} mV {Rr*I*I*1e3:6.0f} mW  A/mm F {J[0]:.2f} In1 {J[1]:.2f} In2 {J[2]:.2f} B {J[3]:.2f}  via {vm:.2f}A",flush=True); return x,idx,M
 CASES=[('VBUS',['J1.A4','J1.A9','J1.B4','J1.B9'],['U12.32','U12.23'],3),('VIN_RAW',['U12.20'],['F1.1'],3),('VIN',['F1.2'],['Q1.3'],3),('Q1_OUT',['Q1.2'],['L3.1'],3),('V15',['L3.2'],['U3.2'],2),('V15',['L3.2'],['U1.2'],1.5),

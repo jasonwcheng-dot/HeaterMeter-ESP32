@@ -1,2 +1,3 @@
 (version 1)
-(rule "fine pitch USB-C parts" (condition "A.insideCourtyard('U12') || A.insideCourtyard('J1') || A.memberOfFootprint('J1') || A.memberOfFootprint('U12')") (constraint clearance (min 0.12mm)))
+(rule "fine pitch USB-C pads" (condition "(A.memberOfFootprint('J1') || A.memberOfFootprint('U12')) && A.Type == 'Pad' && B.Type != 'Zone'") (constraint clearance (min 0.12mm)))
+(rule "tracks and holes between them" (condition "(A.insideCourtyard('U12') || A.insideCourtyard('J1')) && A.Type != 'Zone' && B.Type != 'Zone'") (constraint clearance (min 0.12mm)))

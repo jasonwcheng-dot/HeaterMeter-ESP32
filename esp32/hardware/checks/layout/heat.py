@@ -3,8 +3,9 @@ import json,sys,numpy as np,scipy.sparse as sp,pyamg
 from matplotlib.path import Path
 import os
 g=json.load(open(sys.argv[1] if len(sys.argv)>1 else 'geo.json')); S=float(os.environ.get('S','.25')); H,W=int(122.5/S)+1,int(119.5/S)+1
-h=float(sys.argv[2]) if len(sys.argv)>2 else 10.   # W/m2K per face, natural convection and radiation together
-k=390.; kf=.3; kx=.8; t=[35e-6,15.2e-6,15.2e-6,35e-6]; z=[.21e-3,1.18e-3,.21e-3]; fr=[.105e-3,.695e-3,.695e-3,.105e-3]
+h=float(os.environ.get('AIRFLOW','10'))   # W/m2K per face, natural convection and radiation together
+k=390.; kf=.3; kx=.8; IN=float(os.environ.get('INNER','15.2'))*1e-6; t=[35e-6,IN,IN,35e-6]   # INNER=30 for 1oz inner copper
+z=[.21e-3,1.18e-3,.21e-3]; fr=[.105e-3,.695e-3,.695e-3,.105e-3]
 M=np.zeros((4,H,W),np.int32); ids={}
 for n,l,o,hs in g['poly']:
     i=ids.setdefault(n,len(ids)+1); a=np.array(o); x0,x1=max(0,int(a[:,0].min()/S)-1),min(W,int(a[:,0].max()/S)+2); y0,y1=max(0,int(a[:,1].min()/S)-1),min(H,int(a[:,1].max()/S)+2)
@@ -36,10 +37,11 @@ def run(P):
 def at(T,r,ps=None): L=[T[0,int(round(y/S)),int(round(x/S))] for p,x,y in pads[r] if ps is None or p in ps]; return max(L)
 AIR=65.   # air in the case
 # watts from calcs.py, at 1.5A blower and 0.75A of 5V load, and with a stalled servo and the blower at its fuse limit
-ST={'U1':.20,'U3':.60,'U2':.01,'U4':.29,'U7':.01,'L1':.17,'L2':.29,'D5':.09,'D14':.14,'U12':.08,'Q1':.10,'F1':.06,'R200':.11}
-WO={'U1':.83,'U3':.87,'U2':.07,'U4':.49,'U7':.15,'L1':.44,'L2':.36,'D5':.37,'D14':.53,'U12':.26,'Q1':.18,'F1':.14,'R200':.45}
+ST={'U1':.20,'U3':.60,'U2':.01,'U4':.29,'U7':.01,'L1':.17,'L2':.29,'D5':.09,'D14':.14,'U12':.08,'Q1':.10,'F1':.06,'R200':.11,'U11':.6}   # U11: the whole ESP32 board, assumed to heat this one through its pins
+WO={'U1':.83,'U3':.87,'U2':.07,'U4':.49,'U7':.15,'L1':.44,'L2':.36,'D5':.37,'D14':.53,'U12':.26,'Q1':.18,'F1':.14,'R200':.45,'U11':.6}
 d4=(.205,.75); d6=(.41,.56)
-def leak(v,d,t): return v*d*10e-3*2**((min(t,200)-125)/12)
+LEAK=float(os.environ.get('LEAK','10'))   # mA at 125C. The sheet's maximum is 30mA at 60V. 10mA at our 15V is assumed
+def leak(v,d,t): return v*d*LEAK*1e-3*2**((min(t,200)-125)/12)
 JL=dict(D4=2,D6=2,U1=8,U3=8,U2=8,U4=8,U7=8,U12=6,D5=20,D14=20)   # C/W from chip to its pad: assumed from similar parts
 pin=lambda r: ('9',) if r in('U1','U2','U3','U4','U7') else ('1',) if r[0]=='D' else None
 def solve(P0,cond,name):

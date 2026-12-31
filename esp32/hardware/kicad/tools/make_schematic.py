@@ -79,6 +79,7 @@ SIG = lambda: ("DS", r("D"), "BAT85", dict(MPN="BAT85S-TAP", MFR="Vishay", fp="D
 CATCH = lambda: ("DS", r("D"), "60V 5A Schottky", dict(MPN="PDS560-13", MFR="Diodes Inc", fp="Diode_SMD:D_PowerDI-5", JLC="C96109"))   # in the converters: little leakage when hot, which is what makes a hot Schottky run away
 CLAMP = lambda: ("TVS", r("D"), "SMBJ13A", dict(MPN="SMBJ13A-13-F", MFR="Diodes Inc", fp="Diode_SMD:D_SMB", JLC="C135042"))
 COIL = lambda ref=None: ("L", ref or r("L"), "10uH 7.5A", dict(MPN="SRP1038A-100M", MFR="Bourns", fp="hm:Bourns_SRP1038A", JLC="C780184"))
+ESDS = lambda: ("TVS2", r("D"), "SMF16CA", dict(MPN="SMF16CA", MFR="Littelfuse", fp="Diode_SMD:D_SOD-123F", JLC="C1851354"))   # the same clamp in a smaller case, to fit beside the RJ45
 ESD = lambda: ("TVS2", r("D"), "SMAJ16CA", dict(MPN="SMAJ16CA-13-F", MFR="Diodes Inc", fp="Diode_SMD:D_SMA", JLC="C134960"))   # both directions, 16V standoff: survives 12V from a shorted cable
 # value: (package, maker's part, maker, JLCPCB part). "any": any maker's part of the same value and rating will do
 FACTORY = {"750 1%": ("R_0603_1608Metric", "RC0603FR-07750RL", "Yageo or any", "C114635"), "510 1%": ("R_0603_1608Metric", "0603WAF5100T5E", "Uniroyal or any", "C23193"), "910 1%": ("R_0603_1608Metric", "RMCF0603FT910R", "Stackpole or any", "C2595311"),
@@ -167,7 +168,7 @@ s.frame(10, 10, 180, 150, "RJ45", "Same pins as the original HeaterMeter dampers
 s.chip("RJ45_8P8C", "J2", "RJ45, no magnetics", 75, 60, {"1": "FAN_PWM_OUT", "2": "RJ45_SPARE", "3": "SERVO_5V", "4": "CABLE_GND", "5": "BLOWER+", "6": "SERVO_OUT", "7": "TACH_IN", "8": "CABLE_GND", "SH": "GND"}, "Connector_RJ:RJ45_Amphenol_RJHSE5380", MPN="RJHSE-5380", MFR="Amphenol")
 for y, a, b, ref in ((28, "BLOWER+", "RJ45_SPARE", "R201"), (68, "FAN_PWM_OUT", "CABLE_GND", "R202")): s.column(114, y, [a, ("R", ref, "wire link DNP"), b])
 s.column(155, 28, ["CABLE_GND", ("R", "R200", "0.05R 1% 1W", dict(MPN="MSR1-0R05F1", MFR="Riedon (Bourns)", fp="Resistor_THT:R_Bare_Metal_Element_L12.4mm_W4.8mm_P11.40mm")), "GND"]); s.column(155, 68, ["CABLE_GND", R("1k 1%"), "BLW_I_ADC", C("100n 50V X7R"), "GND"])
-for i, net in enumerate(("FAN_PWM_OUT", "RJ45_SPARE", "SERVO_OUT", "TACH_IN")): s.column(30 + i * 28, 104, [net, ESD(), "GND"])
+for i, net in enumerate(("FAN_PWM_OUT", "RJ45_SPARE", "SERVO_OUT", "TACH_IN")): s.column(30 + i * 28, 104, [net, ESDS() if net == "RJ45_SPARE" else ESD(), "GND"])
 s.note(136, 102, "R200 measures all current that\nreturns through the cable:\n0.05V per amp.")
 s.note(17, 137, "R201 and R202 are NOT FITTED. They are a reserve for a later cable: R201 puts blower + on pin 2 as well,\nR202 puts ground on pin 1. Never fit them with an RDTC damper, or R202 with a 4-wire fan.\nEach contact is rated 1.5A, the same as the largest blower.")
 s.frame(195, 10, 215, 150, "Servo power electronic fuse", "Limits the servo to 1A. D14 blocks the blower's 12V if the cable shorts pins 3 and 5.")
