@@ -22,6 +22,9 @@ function ask(title, text, acts, body = '', d = $('#dlg')) { // the first action 
 }
 const opts = (list, v) => list.map(([k, n, off]) => `<option value="${esc(k)}"${String(k) == String(v) ? ' selected' : ''}${off ? ' disabled' : ''}>${esc(n)}</option>`).join('');
 
+const deg = () => '°' + (/[CF]/.test(st?.u) ? st.u : ''); // the unit chosen on the Configuration page
+const big = (e, t, v) => { e.innerHTML = v == null ? esc(t) : `${esc(v)}<small>${deg()}</small>`; e.classList.toggle('long', v >= 1000); }; // number with a smaller unit
+
 // ---------- graph
 const S = [ // key, column in a history row, color, line width
   { k: 'out', col: 6, c: '--out', name: () => 'Output' }, { k: 'fan', col: 7, c: '--out', name: () => 'Fan' }, { k: 'servo', col: 8, c: '--srv', name: () => 'Servo' },
@@ -38,14 +41,15 @@ function plot(cv, a, b, big) {
   const w = cv.clientWidth, h = cv.clientHeight, dpr = devicePixelRatio || 1, g = cv.getContext('2d');
   if (!w) return null;
   cv.width = w * dpr; cv.height = h * dpr; g.scale(dpr, dpr); g.font = '12px -apple-system,system-ui,sans-serif';
-  const L = big ? 40 : 4, R = w - (big ? 44 : 4), T = 8, B = h - (big ? 26 : 20), rows = hist.filter(r => r[0] >= a - 60 && r[0] <= b), temps = S.filter(s => s.col < 6 && visible(s));
+  const L = big ? 40 : 4, r0 = w - (big ? 44 : 4), T = 8, B = h - (big ? 26 : 20), rows = hist.filter(r => r[0] >= a - 60 && r[0] <= b), temps = S.filter(s => s.col < 6 && visible(s));
   let lo = Infinity, hi = -Infinity; for (const r of rows) for (const s of temps) { const v = val(r, s); if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
   if (lo == Infinity) { lo = 0; hi = 100; }
   const step = [1, 2, 5, 10, 25, 50, 100, 200, 500].find(x => (hi - lo) / x <= 6) || 1000; lo = Math.floor((lo - .5) / step) * step; hi = Math.ceil((hi + .5) / step) * step;
+  const R = r0 - (big && hi >= 1000 ? 12 : 0);
   const X = t => L + (t - a) / (b - a) * (R - L), Y = v => B - (v - lo) / (hi - lo) * (B - T), P = v => B - v / 100 * (B - T), dim = color('--dim'), line = color('--line');
   g.lineWidth = 1; g.strokeStyle = line; g.fillStyle = dim;
   if (big) { g.textBaseline = 'middle';
-    for (let v = lo; v <= hi; v += step) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(R, Y(v)); g.stroke(); g.textAlign = 'left'; g.fillText(v + '°', R + 7, Y(v)); }
+    for (let v = lo; v <= hi; v += step) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(R, Y(v)); g.stroke(); g.textAlign = 'left'; g.fillText(v + deg(), R + 7, Y(v)); }
     if (outMode()) { g.textAlign = 'right'; for (const v of [0, 50, 100]) g.fillText(v + '%', L - 6, P(v)); } }
   const span = b - a, ts = [60, 300, 600, 900, 1800, 3600, 7200, 10800, 21600].find(x => span / x <= (R - L) / 74) || 43200, off = new Date(b * 1000).getTimezoneOffset() * 60;
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
@@ -72,12 +76,12 @@ function tip(e) {
   const box = $('#tip'), r = $('#graph').getBoundingClientRect(), x = e.clientX - r.left; if (!geo || x < geo.L || x > geo.R || !hist.length) return box.hidden = true;
   const t = geo.t(x), n = hist.reduce((p, q) => Math.abs(q[0] - t) < Math.abs(p[0] - t) ? q : p); if (Math.abs(n[0] - t) > 300) return box.hidden = true;
   const it = [...S.slice(4).reverse(), S[3], ...S.slice(0, 3)].map(s => [s, val(n, s)]).filter(p => p[1] != null);
-  box.innerHTML = `<b>${esc(time(n[0] * 1000))}${n[6] < 0 ? ' · Lid open' : ''}</b>` + it.map(([s, v]) => `<span style="--c:var(${s.c})"><i></i>${esc(s.name())}<em>${s.col < 6 ? v.toFixed(1) + '°' : v + '%'}</em></span>`).join('') + peakText(n[0]);
+  box.innerHTML = `<b>${esc(time(n[0] * 1000))}${n[6] < 0 ? ' · Lid open' : ''}</b>` + it.map(([s, v]) => `<span style="--c:var(${s.c})"><i></i>${esc(s.name())}<em>${s.col < 6 ? v.toFixed(1) + deg() : v + '%'}</em></span>`).join('') + peakText(n[0]);
   box.hidden = false; const p = $('#graphs').getBoundingClientRect(), X = geo.X(n[0]) + r.left - p.left, w = box.offsetWidth; box.style.left = Math.max(6, X + 14 + w < p.width - 6 ? X + 14 : X - w - 14) + 'px'; box.style.top = '26px';
 }
 function peakText(t) { // the last high or low pit peak, when the pointer is within 5 minutes of it
   const [p] = peaks ? [peaks.H, peaks.L].filter(p => p?.time && Math.abs(p.time - t) < 300).sort((a, b) => Math.abs(a.time - t) - Math.abs(b.time - t)) : []; if (!p) return '';
-  return `<small>${p.trend > 0 ? 'High' : 'Low'} Peak ${p.val}°${p.period ? `<br>Period: ${p.period}s` : ''}${p.half ? `<br>Half: ${p.half}s ${p.amp.toFixed(2)}°` : ''}</small>`;
+  return `<small>${p.trend > 0 ? 'High' : 'Low'} Peak ${p.val}${deg()}${p.period ? `<br>Period: ${p.period}s` : ''}${p.half ? `<br>Half: ${p.half}s ${p.amp.toFixed(2)}${deg()}` : ''}</small>`;
 }
 function overDrag(cv) {
   let from = null;
@@ -113,7 +117,10 @@ V.home = () => {
   $('#fan').onclick = () => guard(() => { pidOn = !pidOn; $('#pidbox').hidden = true; send({ pid: pidOn }); paint(); });
   $$('.bell').forEach((b, i) => b.onclick = () => st.temps[+b.id.slice(4)].a.r ? guard(() => send({ silence: 1 })) : location.hash = 'alarms');
   for (let i = 0; i < 4; i++) $('#pn' + i).onclick = e => guard(() => edit(e.currentTarget ?? $('#pn' + i), st.temps[i].n, 13, v => v.trim() && send({ ['pn' + i]: v.trim() })));
-  $('#set').onclick = () => guard(() => edit($('#set'), st.set == null ? 'Off' : st.set <= 0 ? -st.set + '%' : st.set, 5, v => SP.test(v.trim()) ? send({ sp: v.trim() }) : toast(SPMSG)));
+  $('#setbox').onclick = e => { if (!$('#setbox input') && !$('#set').contains(e.target)) $('#set').click(); }; // the whole box is the button
+  $('#setbox').onpointerdown = $('#setbox').onmousedown = e => { if ($('#setbox input') && e.target.tagName != 'INPUT') e.preventDefault(); }; // keeps the field open
+ 
+  $('#set').onclick = () => guard(() => edit($('#set'), st.set == null ? 'Off' : st.set <= 0 ? -st.set + '%' : st.set, 5, v => send({ sp: v.trim() }), v => SP.test(v.trim()) ? '' : SPMSG));
   $$('[data-line]').forEach(b => b.onclick = () => { const k = b.dataset.line; shown.has(k) ? shown.delete(k) : shown.add(k); pref('lines', [...shown].join()); b.setAttribute('aria-pressed', shown.has(k)); draw(); });
   $('#outsel').onchange = e => { pref('out', e.target.value); draw(); };
   $('#ranger').onchange = e => { pref('range', e.target.value); range = null; draw(); };
@@ -127,33 +134,34 @@ const load = () => api.history().then(h => { hist = h; if ($('#busy')) $('#busy'
 const csv = h => ['Time,Set,' + st.temps.map(t => '"' + t.n.replace(/"/g, '""') + '"').join() + ',Output,Fan,Servo', ...h.map(r => [new Date(r[0] * 1000).toISOString(), ...r.slice(1)].join())].join('\n');
 function save(name, url) { if (api.sample) return toast('Downloads work on the real controller, not in this preview'); const a = document.createElement('a'); a.href = url; a.download = name; a.click(); }
 function guard(f) { admin ? f() : V.login(f); }
-function edit(btn, v, max, ok) {
+function edit(btn, v, max, ok, no) { // no(value) says what is wrong with it
   const i = document.createElement('input'); i.value = v; i.maxLength = max; i.setAttribute('aria-label', 'New value'); btn.hidden = true; btn.after(i); i.focus(); i.select();
-  let done = false; const end = (save, back) => { if (done) return; done = true; const x = i.value; i.remove(); btn.hidden = false; if (back) btn.focus(); if (save && x != v) ok(x); };
-  i.onkeydown = e => { if (e.key == 'Enter') { e.preventDefault(); end(true, 1); } if (e.key == 'Escape') end(false, 1); }; const touch = matchMedia('(pointer:coarse)').matches; i.onblur = () => $('dialog[open]') || end(touch); // an alarm may interrupt typing
+  const go = btn.id == 'set' && document.createElement('button'); if (go) { go.className = 'ok'; go.textContent = '✓'; go.setAttribute('aria-label', 'Set this temperature'); i.after(go); const since = Date.now(); go.onclick = e => { e.stopPropagation(); if (Date.now() - since > 400) end(true, 1); }; go.onkeydown = e => { if (e.key == 'Escape') end(false, 1); }; go.onblur = e => e.relatedTarget == i || i.onblur(e); } // the wait ignores a double tap
+  let done = false; const end = (save, back) => { if (done) return; const why = save && i.value != v && no?.(i.value); if (why) { toast(why); if (back) return i.focus(); save = false; } done = true; const x = i.value; i.remove(); if (go) go.remove(); btn.hidden = false; if (back) btn.focus(); if (save && x != v) ok(x); };
+  i.onkeydown = e => { if (e.key == 'Enter') { e.preventDefault(); end(true, 1); } if (e.key == 'Escape') end(false, 1); }; const touch = matchMedia('(pointer:coarse)').matches; i.onblur = e => $('dialog[open]') || (go && e.relatedTarget == go) || end(touch); // an alarm may interrupt typing
 }
 function paint() {
   if (!st) return;
-  document.title = (st.temps[0].c != null && st.set != null ? `(${st.temps[0].c.toFixed(1)} ${st.temps[0].n}) ` : '') + 'HeaterMeter';
+  document.title = (st.temps[0].c != null && st.set != null ? `(${st.temps[0].c.toFixed(1)}${deg()} ${st.temps[0].n}) ` : '') + 'HeaterMeter';
   if (view == 'lofi') return lofi();
-  if (view == 'config' || view == 'alarms') { st.temps.forEach((t, i) => { const e = $('#cur' + i); if (e) e.textContent = t.c == null ? 'Off' : t.c.toFixed(1) + '°'; }); return; }
+  if (view == 'config' || view == 'alarms') { st.temps.forEach((t, i) => { const e = $('#cur' + i); if (e) e.textContent = t.c == null ? 'Off' : t.c.toFixed(1) + deg(); }); return; }
   if (view != 'home') return;
-  $('#set').textContent = st.set == null ? 'Off' : st.set <= 0 ? -st.set + '%' : st.set + '°';
+  big($('#set'), st.set == null ? 'Off' : -st.set + '%', st.set > 0 ? st.set : null);
   $('#lid').textContent = st.lid ? 'Lid Open ' + timer(st.lid, true) : 'Lid Closed'; $('#lid').className = st.lid ? 'open' : '';
   $('#clock').textContent = time(st.time * 1000, true); $('#clock').className = '';
   st.temps.forEach((t, i) => {
-    $('#pn' + i).textContent = t.n; const e = $('#temp' + i); e.textContent = t.c == null ? 'off' : t.c.toFixed(1) + '°'; e.classList.toggle('H', t.a.r == 'H'); e.classList.toggle('L', t.a.r == 'L');
+    $('#pn' + i).textContent = t.n; const e = $('#temp' + i); big(e, 'off', t.c?.toFixed(1)); e.classList.toggle('H', t.a.r == 'H'); e.classList.toggle('L', t.a.r == 'L');
     const b = $('#bell' + i), lo = t.a.l > 0, hi = t.a.h > 0; b.hidden = !lo && !hi && !t.a.r; b.classList.toggle('ring', !!t.a.r); b.dataset.m = lo && hi ? '↕' : lo ? '↓' : '↑';
-    b.title = 'Alarm: ' + [lo && t.a.l + '° low', hi && t.a.h + '° high'].filter(Boolean).join(' and '); b.setAttribute('aria-label', b.title);
-    if (i) { const left = (t.a.h - t.c) / t.dph; $('#dph' + i).innerHTML = t.c != null && t.dph >= 1 ? `${t.dph.toFixed(1)}°/hr${hi && left > 0 ? `<br>${timer(left * 3600)} <nobr>to ${t.a.h}°</nobr>` : ''}` : ''; }
+    b.title = 'Alarm: ' + [lo && t.a.l + deg() + ' low', hi && t.a.h + deg() + ' high'].filter(Boolean).join(' and '); b.setAttribute('aria-label', b.title);
+    if (i) { const left = (t.a.h - t.c) / t.dph; $('#dph' + i).innerHTML = t.c != null && t.dph >= 1 ? `${t.dph.toFixed(1)}${deg()}/hr${hi && left > 0 ? `<br><nobr>${timer(left * 3600)}</nobr> <nobr>to ${t.a.h}${deg()}</nobr>` : ''}` : ''; }
   });
-  $('#ramp').hidden = !st.ramp; if (st.ramp) $('#ramp').textContent = `Ramping ${st.ramp.s}° to ${st.ramp.ta}°`;
+  $('#ramp').hidden = !st.ramp; if (st.ramp) $('#ramp').textContent = `Ramping ${st.ramp.s}${deg()} to ${st.ramp.ta}${deg()}`;
   const f = st.fan; $('#fanc').style.width = f.c + '%'; $('#fanf').style.width = (f.f ?? 0) + '%'; $('#fana').style.left = `min(${f.a}%, calc(100% - 3px))`;
   $('#fanl').textContent = `Output ${f.c}%` + (f.c != f.f || f.c != f.s ? (f.f == null ? '' : ` / Fan ${f.f}%`) + (f.s == null ? '' : ` / Servo ${f.s}%`) : '');
 }
 function pidPaint(o) {
   const e = $('#pidbox'); if (!e || !pidOn) return; e.hidden = false; const bar = v => { v = Math.max(-100, Math.min(100, v)); return `<i style="--l:${50 + Math.min(0, v / 2)}%;--w:${Math.abs(v / 2)}%;--c:${v > 0 ? '#30d158' : '#ff453a'}"></i>`; };
-  e.innerHTML = [['P', o.p], ['I', o.i], ['D', o.d]].map(([n, v]) => `<div><b>${n}</b><span>${v.toFixed(1)}%</span>${bar(v)}</div>`).join('') + `<div><b>dT</b><span>${o.t.toFixed(2)}°</span></div>`;
+  e.innerHTML = [['P', o.p], ['I', o.i], ['D', o.d]].map(([n, v]) => `<div><b>${n}</b><span>${v.toFixed(1)}%</span>${bar(v)}</div>`).join('') + `<div><b>dT</b><span>${o.t.toFixed(2)}${deg()}</span></div>`;
 }
 
 // ---------- settings pages
@@ -168,13 +176,14 @@ function bind(done) { // collects changed fields, so that only those are sent
   dirty = {};
   page.oninput = page.onchange = e => { const k = e.target.dataset.k; if (!k) return; let v = e.target.type == 'checkbox' ? +e.target.checked : e.target.value; if (String(v) === String(cfg[k])) delete dirty[k]; else dirty[k] = v; done?.(k, v, e); };
 }
-const NUM = { pcr: [0, 1e6], po: [-99, 99], pid: [0, 1000], fflor: [0, 100], fmin: [0, 100], fmax: [0, 100], fsmax: [0, 100], smin: [40, 260], smax: [40, 260], sceil: [1, 100], lb: [0, 100], ld: [0, 3600], lo: [0, 100], pal: [-600, 600], ramptr: [32, 500], rampta: [32, 500] };
+const NUM = { pcr: [0, 1e6], po: [-99, 99], pid: [0, 1000], fflor: [0, 100], fmin: [0, 100], fmax: [0, 100], fsmax: [0, 100], smin: [40, 260], smax: [40, 260], sceil: [1, 100], lb: [0, 100], ld: [0, 3600], lo: [0, 100], pal: [-600, 600], ramptr: [0, 500], rampta: [0, 500] };
 const X10 = /^sm(in|ax)$/; // servo pulses are stored in tens of microseconds
 function bad(o) { // returns the first problem in a set of changes, as [setting, message]
   for (const k in o) {
     const v = String(o[k]).trim(), n = Number(v);
     if (k == 'sp' && !/^(O|0[AR]|-\d+(\.\d+)?|\d+(\.\d+)?[CF]?)$/i.test(v)) return ['sp', 'Enter a setpoint'];
     if (/^sp[LH]\d/.test(k)) { if (v && !SP.test(v)) return [k, SPMSG]; continue; }
+    if (k == 'u' && !/^[CF]$/.test(v)) return [k, 'Units are F or C'];
     if (/^pn/.test(k) && !v) return [k, 'Enter a name'];
     if (/^pt\d/.test(k) && ![0, 1, 3].includes(n)) return [k, 'Probe types are 0, 1 and 3'];
     if (/^pc[abc]/.test(k) && (v === '' || isNaN(n))) return [k, 'Enter a number, such as 2.4723e-04'];
@@ -198,7 +207,8 @@ function toUrl(d) {
   for (let i = 0; i < 3; i++) if (has(RegExp(`^lei?${i}$`))) o['le' + i] = +all['le' + i] | all['lei' + i] << 7;
   if (has(/^(lo|lm_lid_method)$/)) o.lo = m == 1 ? all.lo : 0;
   if ('lm_lid_method' in d) o.lm_lidtrack_enabled = m == 2 ? 1 : 0;
-  const q = ['pn0', 'pn1', 'pn2', 'pn3', 'sp', 'pidp', 'pidi', 'pidd', 'lm_lidtrack_enabled'].filter(k => k in o).map(k => k + '=' + encodeURIComponent(o[k]));
+  if (o.sp && !/[CF]$/.test(o.sp)) o.u = cfg.u; // Off, %, ADC and Ohm don't show °F or °C, so the link names it
+  const q = ['u', 'pn0', 'pn1', 'pn2', 'pn3', 'sp', 'pidp', 'pidi', 'pidd', 'lm_lidtrack_enabled'].filter(k => k in o).map(k => k + '=' + encodeURIComponent(o[k]));
   for (const g in GROUPS) { const v = GROUPS[g].map(k => k in o ? encodeURIComponent(o[k]) : ''); if (v.some(x => x !== '')) q.push(g + '=' + v.join().replace(/,+$/, '')); }
   return q.length ? 'set?' + q.sort().join('&') : '';
 }
@@ -207,7 +217,7 @@ function fromUrl(text) { // null when a setting is not known
   for (const part of text.trim().replace(/^.*set\?/, '').split('&')) {
     const m = part.match(/^(\w+)=(.*)$/); if (!m) return null; const k = m[1]; let v; try { v = decodeURIComponent(m[2]); } catch { v = m[2]; } // sp=40% is typed as it is
     if (k == 'lm_lidtrack_enabled') { if (+v) o.lm_lid_method = 2; else o.lm_lid_method ??= +cfg.lm_lid_method == 2 ? 0 : cfg.lm_lid_method; continue; }
-    if (!GROUPS[k]) { if (!/^(pn[0-3]|sp|pid[pid])$/.test(k)) return null; o[k] = k != 'sp' ? v : /^o/i.test(v) ? 'O' : v.endsWith('%') ? '-' + v.replace(/[-%]/g, '') : v; continue; }
+    if (!GROUPS[k]) { if (!/^(u|pn[0-3]|sp|pid[pid])$/.test(k)) return null; o[k] = k != 'sp' ? v : /^o/i.test(v) ? 'O' : v.endsWith('%') ? '-' + v.replace(/[-%]/g, '') : v; continue; }
     const vals = v.split(','); if (vals.length > GROUPS[k].length) return null;
     vals.forEach((x, i) => { const n = GROUPS[k][i]; if (x === '') return;
       if (n == 'oflag') { o.oflag0 = x & 1; o.oflag1 = x >> 1 & 1; o.oflag4 = x & 16; o.oflag5 = x & 96; }
@@ -224,13 +234,13 @@ const saveBind = () => { $('#undo').onclick = () => { const y = scrollY; show();
 
 V.alarms = () => {
   const ACT = [[0, 'Ring'], [1, 'Silence'], [2, 'Disable']];
-  const line = (i, h, key) => { const t = h == 'H' ? 'High' : 'Low', k = key + i, on = cfg[k] > 0; return `<div class="al"><b>${t}</b><div class="thr"><input type="checkbox" role="switch" data-en="${k}" aria-label="${t} alarm on"${on ? ' checked' : ''}><input class="n" inputmode="decimal" data-th="${k}" id="k-${k}" value="${Math.abs(cfg[k])}" aria-label="${t} threshold"></div>
+  const line = (i, h, key) => { const t = h == 'H' ? 'High' : 'Low', k = key + i, on = cfg[k] > 0; return `<div class="al"><b>${t}</b><div class="thr"><input type="checkbox" role="switch" data-en="${k}" aria-label="${t} alarm on"${on ? ' checked' : ''}><input class="n" inputmode="decimal" data-th="${k}" id="k-${k}" value="${Math.abs(cfg[k])}" aria-label="${t} threshold"><span class="u">${deg()}</span></div>
     ${[['email', 'Email'], ['sms', 'SMS'], ['push', 'Push']].map(([p, n]) => `<label><span class="t">${n}</span>${chk(p + h + i, n)}</label>`).join('')}
-    <label><span class="t">Setpoint</span>${inp('sp' + h + i, { n: 1, max: 4, l: 'Setpoint' })}</label><label><span class="t">Action</span>${sel('ra' + h + i, ACT, 'Action')}</label><button class="btn" data-test="${i}${h}">Test</button></div>`; };
+    <label><span class="t">Setpoint ${deg()}</span>${inp('sp' + h + i, { n: 1, max: 4, l: 'Setpoint' })}</label><label><span class="t">Action</span>${sel('ra' + h + i, ACT, 'Action')}</label><button class="btn" data-test="${i}${h}">Test</button></div>`; };
   page.innerHTML = `<h1>Alarms</h1><p class="note">Select the types of notifications to receive when an alarm is triggered. Switch an alarm on beside its threshold. Save &amp; Apply before testing.</p>
     <div style="display:grid;gap:14px">${[0, 1, 2, 3].map(i => `<div class="card" style="overflow:hidden"><div class="head" style="--c:var(--p${i})">${esc(cfg['pn' + i])}<span id="cur${i}"></span></div>
-      <div class="al cols"><span></span><span>Threshold</span><span>Email</span><span>SMS</span><span>Push</span><span title="Change Pit setpoint on alarm">Setpoint</span><span>Action</span><span></span></div>${line(i, 'L', 'pall')}${line(i, 'H', 'palh')}</div>`).join('')}</div>
-    ${sec('Ramp Mode', row('Ramp mode enabled', chk('ramp', 'Ramp mode enabled')) + row('Watch probes', [1, 2, 3].map(i => `<label style="display:flex;align-items:center;gap:8px">${esc(cfg['pn' + i])}<input type="checkbox" role="switch" data-watch="${i}"${cfg.rampwatch.includes(i) ? ' checked' : ''}></label>`).join(''), '', 'watch') + row('Trigger temperature', inp('ramptrigger', { n: 1, u: '°', l: 'Trigger temperature' })) + row('Target temperature', inp('ramptarget', { n: 1, u: '°', l: 'Target temperature' })), 'Lowers the setpoint between a food probe’s trigger and target temperatures until both the watched probe and the setpoint meet at the target temperature. If several probes are watched, their values are averaged. Manually changing the setpoint turns ramp mode off.')}
+      <div class="al cols"><span></span><span>Threshold</span><span>Email</span><span>SMS</span><span>Push</span><span title="Change Pit setpoint on alarm">Set ${deg()}</span><span>Action</span><span></span></div>${line(i, 'L', 'pall')}${line(i, 'H', 'palh')}</div>`).join('')}</div>
+    ${sec('Ramp Mode', row('Ramp mode enabled', chk('ramp', 'Ramp mode enabled')) + row('Watch probes', [1, 2, 3].map(i => `<label style="display:flex;align-items:center;gap:8px">${esc(cfg['pn' + i])}<input type="checkbox" role="switch" data-watch="${i}"${cfg.rampwatch.includes(i) ? ' checked' : ''}></label>`).join(''), '', 'watch') + row('Trigger temperature', inp('ramptrigger', { n: 1, u: deg(), l: 'Trigger temperature' })) + row('Target temperature', inp('ramptarget', { n: 1, u: deg(), l: 'Target temperature' })), 'Lowers the setpoint between a food probe’s trigger and target temperatures until both the watched probe and the setpoint meet at the target temperature. If several probes are watched, their values are averaged. Manually changing the setpoint turns ramp mode off.')}
     ${sec('Email Notifications', row('Recipient name', inp('etoname', { l: 'Recipient name' }), 'Optional') + row('To email address', inp('etoaddress', { type: 'email', l: 'To email address' })) + row('Subject', inp('esubject', { l: 'Subject' })) + `<div class="row"><div class="lab" style="flex-basis:100%">Message</div><textarea data-k="emsg" aria-label="Message">${esc(cfg.emsg)}</textarea></div>`, 'Email works only after an outgoing mail server is set up.')}
     ${sec('SMS Notifications', row('Phone number', inp('sphone', { type: 'tel', l: 'Phone number' })) + row('Provider', sel('sprovider', SMS, 'Provider')) + row('Other provider', inp('sother', { l: 'Other provider' }), '', 'other') + row('Message', inp('smsg', { l: 'Message' })), 'SMS is sent through the same mail server, using your phone company’s email address.')}
     ${sec('Push Notifications', row('Push provider', sel('pprovider', [['pushbullet', 'Pushbullet'], ['pushover', 'Pushover']], 'Push provider')) + `<div data-p="pushbullet">${row('Access token', inp('pkey', { type: 'password', l: 'Access token' }))}${row('Message title', inp('ptitle', { l: 'Message title' }))}</div><div data-p="pushover">${row('User key', inp('puser', { l: 'User key' }))}${row('Application API token/key', inp('ptoken', { type: 'password', l: 'Application token' }))}${row('Alert sound', sel('psound', SOUNDS, 'Alert sound'))}</div>` + row('Message body', inp('pmsg', { l: 'Message body' })), '<a href="https://www.pushbullet.com">Pushbullet</a> and <a href="https://www.pushover.net">Pushover</a> send notifications to phones, tablets and computers.')}${saveBar()}`;
@@ -250,7 +260,7 @@ V.config = () => {
     ${row('Name', inp('pn' + i, { max: 12, l: 'Name' }))}${row('Type', sel('pt' + i, [[0, 'Disabled'], [1, 'Thermistor'], [2, 'RF12 Wireless', 1], [3, 'Thermocouple']], 'Type'))}
     <div data-show="${i}:1">${row('Preset', `<select id="pre${i}" data-pre="${i}" aria-label="Preset">${opts([...COEFFS.map((c, n) => [n, c.n]), ['x', 'Custom']], pre(i))}</select>`, `<span id="pred${i}"></span> <a href="https://github.com/CapnBry/HeaterMeter/wiki/HeaterMeter-Probes">More presets</a>`)}</div>
     <div data-show="${i}:c">${['a', 'b', 'c'].map(c => row(c.toUpperCase(), inp('pc' + c + i, { l: 'Coefficient ' + c.toUpperCase() }))).join('')}</div>
-    <div data-show="${i}:13">${row(`<span id="res${i}">Resist</span>`, inp('pcr' + i, { n: 1, max: 6, l: 'Resistor or mV/C' }))}${row('Offset', inp('po' + i, { n: 1, max: 4, l: 'Offset', u: '°' }))}</div></div></div>`;
+    <div data-show="${i}:13">${row(`<span id="res${i}">Resist</span>`, inp('pcr' + i, { n: 1, max: 6, l: 'Resistor or mV/C' }))}${row('Offset', inp('po' + i, { n: 1, max: 4, l: 'Offset', u: deg() }))}</div></div></div>`;
   page.innerHTML = `<h1>Configuration</h1><p class="note">Adjust the settings of the HeaterMeter. You can store a configuration by bookmarking the full configuration link at the end. The link leaves out the API key. <a href="https://github.com/CapnBry/HeaterMeter/wiki/Configuration-WebUI-Documentation">Help</a></p>
     <h2>Probe Setup</h2><div class="quad">${[0, 1, 2, 3].map(probe).join('')}</div>
     ${sec('PID Output Parameters', row('Proportional', inp('pidp', { n: 1, l: 'Proportional' })) + row('Integral', inp('pidi', { n: 1, l: 'Integral' })) + row('Derivative', inp('pidd', { n: 1, l: 'Derivative' })))}<div style="height:12px"></div>
@@ -258,7 +268,7 @@ V.config = () => {
     <div class="list">${row('Servo closed', `<input class="n" inputmode="numeric" data-x10="smin" id="k-smin" value="${cfg.smin * 10}" aria-label="Servo closed"><span class="u">µs</span>`, 'Pulse duration') + row('Servo open', `<input class="n" inputmode="numeric" data-x10="smax" id="k-smax" value="${cfg.smax * 10}" aria-label="Servo open"><span class="u">µs</span>`, 'Pulse duration') + row('Servo fully open at', inp('sceil', { n: 1, u: '%', l: 'Servo fully open at' })) + row('Invert servo output', chk('oflag1', 'Invert servo output'), 'Close servo as output increases') + row('A/C input line noise filter', sel('oflag5', [[0, 'Off'], [32, '50Hz'], [64, '60Hz']], 'Line noise filter'))}</div>
     ${sec('LCD / LED Display', row('Backlight', inp('lb', { n: 1, u: '%', l: 'Backlight' })) + row('Home screen', sel('lbn', [[255, '2-line Home'], [254, '4-line Home'], ...[0, 1, 2, 3].map(i => [i, 'Large Home: Probe ' + i])], 'Home screen')) + [0, 1, 2].map(i => row(`<span class="off">LED ${i + 1}</span>`, `<label class="off" style="display:flex;align-items:center;gap:8px">Invert ${chk('lei' + i, 'Invert LED ' + (i + 1), 1)}</label>` + sel('le' + i, LED_USES, 'LED ' + (i + 1), 1), 'Not fitted on the ESP32 board')).join(''))}
     ${sec('Lid Open Detection', row('Method', sel('lm_lid_method', [[0, 'None'], [1, 'Threshold'], [2, 'LidTrack']], 'Method')) + row('Maximum', inp('ld', { n: 1, max: 4, u: 'sec', l: 'Maximum seconds' }), 'Or until the temperature returns to normal<span id="lt"> LidTrack works best with a longer time, such as 600 seconds.</span>') + row('Activate at', inp('lo', { n: 1, max: 3, u: '% below setpoint', l: 'Percent below setpoint' }), '', 'lorow'))}
-    ${sec('Pit Target Temperature', row('Setpoint', `<input class="n" inputmode="decimal" maxlength="4" id="spv" value="${num}" aria-label="Setpoint"><select id="spu" aria-label="Units">${opts([['A', 'ADC'], ['C', 'C'], ['F', 'F'], ['O', 'Off'], ['R', 'Ohm'], ['%', '%']], u)}</select>`, 'Changing units does not scale the PID parameters, which should be adjusted manually.'))}
+    ${sec('Pit Target Temperature', row('Setpoint', `<input class="n" inputmode="decimal" maxlength="4" id="spv" value="${num}" aria-label="Setpoint"><select id="spu" aria-label="Units">${opts([['A', 'ADC'], ['C', 'C'], ['F', 'F'], ['O', 'Off'], ['R', 'Ohm'], ['%', '%']], u)}</select>`, 'Changing between °F and °C converts this, the alarms, offsets and ramp temperatures. It does not scale the PID parameters, which should be adjusted manually.'))}
     ${sec('HeaterMeter Information', row('API key', `<input type="password" autocomplete="off" data-k="apikey" maxlength="32" id="k-apikey" value="${esc(cfg.apikey)}" aria-label="API key"><button class="btn" id="eye">Show</button><button class="btn" id="newkey">New</button><button class="btn" id="qrb">View as QR Code</button>`) + row('Version', '<span class="off">Preview</span>'))}
     <h2>Update URL</h2><div class="card url" id="upd"></div><h2>Full configuration URL</h2><div class="card url" id="fullurl"></div>
     ${sec('Raw set command', row('<input id="raw" placeholder="lb=50" aria-label="Raw set command" style="width:100%" autocapitalize="off" autocorrect="off">', '<button class="btn" id="rawb">Set</button>'), 'Send a setting directly to the HeaterMeter. For example, enter lb=50 to set the screen backlight to 50%.')}
@@ -273,7 +283,14 @@ V.config = () => {
   $$('[data-pre]').forEach(e => e.onchange = () => { const i = e.dataset.pre; if (e.value != 'x') COEFFS[e.value].k.forEach((c, n) => { const k = 'pc' + 'abc'[n] + i; $('#k-' + k).value = c; if (cfg[k] == c) delete dirty[k]; else dirty[k] = c; }); sync(); });
   $$('[data-x10]').forEach(e => e.oninput = () => { const k = e.dataset.x10, v = e.value.trim(), n = v === '' || isNaN(v) ? v : Math.round(v / 10); if (n === cfg[k]) delete dirty[k]; else dirty[k] = n; sync(); });
   const sp = () => { const U = $('#spu').value, n = $('#spv').value.trim(), x = U == 'O' ? 'O' : 'AR'.includes(U) ? '0' + U : U == '%' ? '-' + (n || 0) : n + U; if (x == cfg.sp) delete dirty.sp; else dirty.sp = x; sync(); };
-  $('#spu').onchange = $('#spv').oninput = sp;
+  let was = cfg.u, heat = /[CF]/.test(u); // the last of °F and °C chosen, and whether the number is a temperature
+  $('#spv').oninput = () => { heat = /[CF]/.test($('#spu').value); sp(); };
+  $('#spu').onchange = () => { const U = $('#spu').value, to = U == 'C' ? (n, z) => (n - z) / 1.8 : (n, z) => n * 1.8 + z;
+    if (/[CF]/.test(U) && U != was) {
+      const n = $('#spv'); if (heat && n.value.trim() !== '' && !isNaN(n.value)) n.value = Math.round(to(+n.value, 32));
+      for (const k of ['po0', 'po1', 'po2', 'po3']) if (k in dirty && !isNaN(dirty[k])) dirty[k] = $('#k-' + k).value = +to(+dirty[k], 0).toFixed(1); // the controller converts the saved ones
+      was = U;
+    } sp(); };
   $('#eye').onclick = e => { const k = $('#k-apikey'), h = k.type == 'password'; k.type = h ? 'text' : 'password'; e.target.textContent = h ? 'Hide' : 'Show'; };
   $('#newkey').onclick = () => { const k = $('#k-apikey'); k.value = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); dirty.apikey = k.value; toast('New key. Save & Apply to use it'); };
   $('#qrb').onclick = () => { ask('HeaterMeter API key', 'Scan this with an app that asks for the key.', [['Done']], `<div id="qr"></div><p style="overflow-wrap:anywhere">${esc($('#k-apikey').value)}</p>`); new QRCode($('#qr'), { text: $('#k-apikey').value, width: 180, height: 180 }); };
@@ -324,10 +341,10 @@ V.credits = () => { const li = (t, s) => row(t, '', s);
   page.innerHTML = `<h1>Credits</h1>${sec('Original HeaterMeter', li('Bryan Mayland', 'HeaterMeter and LinkMeter, whose layout and settings this page follows. MIT License. <a href="https://github.com/CapnBry/HeaterMeter">github.com/CapnBry/HeaterMeter</a>'))}${sec('Hardware', li('Kevin Akers', 'HeaterMeter v4.3 Base Board layout and routing') + li('Jason Cheng', 'ESP32 version'))}${sec('Software', li('Sangmin, Shim (davidshimjs)', '<a href="https://davidshimjs.github.io/qrcodejs/">qrcode.js</a> QR code generator. MIT License') + li('Original LinkMeter', 'It also used AVRDUDE, JeeLabs RFM12, ShiftRegLCD, LuCI, OpenWrt, lmfit, lualmfit, lssdp and the Silk icons. None of them are used in this page.'))}`; };
 
 V.lofi = () => {
-  page.innerHTML = `<div id="lofi"><div class="row" style="padding:0 4px"><b>HeaterMeter</b><span class="off" id="lt0"></span></div><div class="list">${[0, 1, 2, 3].map(i => row(`<span id="ln${i}"></span>`, `<b id="lv${i}"></b>`)).join('')}${row('Output', '<b id="lout"></b>')}<form id="lf">${row('Setpoint', `<input class="n" id="lset" autocomplete="off" aria-label="Setpoint"><button class="btn">Set</button>`)}</form><div class="row"><div class="lab">Lid</div><span id="llid"></span></div></div><p class="note"><a href="#home">Full Home</a></p></div>`;
+  page.innerHTML = `<div id="lofi"><div class="row" style="padding:0 4px"><b>HeaterMeter</b><span class="off" id="lt0"></span></div><div class="list">${[0, 1, 2, 3].map(i => row(`<span id="ln${i}"></span>`, `<b id="lv${i}"></b>`)).join('')}${row('Output', '<b id="lout"></b>')}<form id="lf">${row('Setpoint', `<input class="n" id="lset" autocomplete="off" aria-label="Setpoint"><span class="u" id="lu"></span><button class="btn">Set</button>`)}</form><div class="row"><div class="lab">Lid</div><span id="llid"></span></div></div><p class="note"><a href="#home">Full Home</a></p></div>`;
   $('#lf').onsubmit = e => { e.preventDefault(); const v = $('#lset').value.trim(); if (!SP.test(v)) return toast(SPMSG); guard(() => api.set({ sp: v }).then(() => { typed = false; lofi(); toast('Setpoint changed'); }).catch(oops)); };
   let typed = false; $('#lset').oninput = () => typed = true; lofi = () => { if (!st) return; const w = (id, x) => $(id).textContent = x;
-    w('#lt0', time(st.time * 1000, true)); st.temps.forEach((t, i) => { w('#ln' + i, t.n); w('#lv' + i, t.c == null ? 'Off' : t.c.toFixed(1) + '°'); }); w('#lout', st.fan.c + '%'); w('#llid', st.lid ? 'open' : 'closed'); if (!typed) $('#lset').value = st.set == null ? 'Off' : st.set <= 0 ? -st.set + '%' : st.set; };
+    w('#lu', deg()); w('#lt0', time(st.time * 1000, true)); st.temps.forEach((t, i) => { w('#ln' + i, t.n); w('#lv' + i, t.c == null ? 'Off' : t.c.toFixed(1) + deg()); }); w('#lout', st.fan.c + '%'); w('#llid', st.lid ? 'open' : 'closed'); if (!typed) $('#lset').value = st.set == null ? 'Off' : st.set <= 0 ? -st.set + '%' : st.set; };
 };
 let lofi = () => {};
 
@@ -346,9 +363,9 @@ addEventListener('hashchange', show);
 addEventListener('keydown', e => { if (e.key.toLowerCase() == 'p' && view == 'home' && !e.metaKey && !e.ctrlKey && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !$('dialog[open]')) $('#fan').click(); });
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', draw); const themed = new MutationObserver(draw); themed.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 api.listen({
-  status(o) { st = o; if (lastSeen && Date.now() - lastSeen > 15000) { load(); $('#toast').hidden = true; } lastSeen = Date.now(); if (view == 'home' && hist.length && o.time - hist[hist.length - 1][0] >= 10) { const f = o.fan; hist.push([o.time, o.set, ...o.temps.map(t => t.c), o.lid ? -o.lid : f.c, f.f, f.s]); while (hist.length && hist[0][0] < o.time - 86400) hist.shift(); draw(); } paint(); },
+  status(o) { if (st && st.u != o.u && view == 'home') setTimeout(load); st = o; if (lastSeen && Date.now() - lastSeen > 15000) { load(); $('#toast').hidden = true; } lastSeen = Date.now(); if (view == 'home' && hist.length && o.time - hist[hist.length - 1][0] >= 10) { const f = o.fan; hist.push([o.time, o.set, ...o.temps.map(t => t.c), o.lid ? -o.lid : f.c, f.f, f.s]); while (hist.length && hist[0][0] < o.time - 86400) hist.shift(); draw(); } paint(); },
   pid: pidPaint,
-  alarm(o) { const d = $('#alarm'); if (!o.atype) { if (d.open) d.close('x'); return; } ask(o.pn, `Alarm (${o.atype == 'H' ? 'high' : 'low'}) triggered at ${o.c}°. The threshold is ${o.t}°.`, [['Close'], ['Silence', () => send({ silence: 1 })]], '', d); },
+  alarm(o) { const d = $('#alarm'); if (!o.atype) { if (d.open) d.close('x'); return; } ask(o.pn, `Alarm (${o.atype == 'H' ? 'high' : 'low'}) triggered at ${o.c}${deg()}. The threshold is ${o.t}${deg()}.`, [['Close'], ['Silence', () => send({ silence: 1 })]], '', d); },
   peaks(o) { peaks = o; },
 });
 let lost = false; setInterval(() => { const was = lost; lost = Date.now() - lastSeen > 15000; if (!lost) return; if (view == 'home') $('#clock').className = 'lost'; if (!was) toast('No connection to the HeaterMeter. Trying again'); }, 3000);

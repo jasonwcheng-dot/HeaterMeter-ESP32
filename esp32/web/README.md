@@ -19,6 +19,7 @@ To try it, open `index.html` in a browser.
 - Alarm Scripts (Linux scripts), the raw noise graph and the user CSS tool are left out.
 - "AVR Firmware" is called "Firmware", and updates are refused while a setpoint is active.
 - On phones, the home page's links are a bar at the bottom.
-- `/set` addresses use the original format, so `fn=`, `al=`, `pc0=` and the rest work as before.
+- Every temperature shows its unit, and changing between °F and °C converts the setpoint, alarm limits, probe offsets and ramp temperatures. The original left the numbers as they were.
+- `/set` addresses use the original format, so `fn=`, `al=`, `pc0=` and the rest work as before. `u=F` or `u=C` is new and names the unit, because a setpoint of Off or a percentage doesn't show it.
 
 The original pages are in `openwrt/package/linkmeter`, copyright Bryan Mayland, MIT License.

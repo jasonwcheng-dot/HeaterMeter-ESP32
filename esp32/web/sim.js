@@ -23,6 +23,8 @@ var api = (() => {
   let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647 - .5;
   const s = { set: 225, manual: null, pit: 68, food: [39, 41, 38], i: 0, p: 0, d: 0, dt: 0, out: 0, avg: 0, lid: 0, ring: null, hushed: {} };
   let hist = [], pid = false, on = {};
+  let unit = 'F', real = 'F'; // unit can also be A (ADC) or R (ohms), real is the last of °F and °C
+  const C = () => real == 'C', toU = f => f == null ? f : C() ? (f - 32) / 1.8 : f, toF = v => C() ? v * 1.8 + 32 : +v, r1 = v => v == null ? v : +v.toFixed(1); // the simulation itself runs in °F
   const emit = (k, v) => on[k] && on[k](v);
   const f2 = () => { const o = s.lid ? 0 : s.out;
     return { fan: o <= cfg.fflor ? 0 : Math.min(cfg.fmax, (o - cfg.fflor) / (100 - cfg.fflor) * 100), servo: Math.min(100, o / cfg.sceil * 100) }; };
@@ -30,7 +32,7 @@ var api = (() => {
     const e = s.set == null ? 0 : s.set - s.pit, was = s.pit;
     s.p = cfg.pidp * e;
     const w = +cfg.ramp && s.manual == null && s.set != null ? cfg.rampwatch : [], warm = w.length ? w.reduce((a, i) => a + s.food[i - 1], 0) / w.length : 0;
-    if (warm > cfg.ramptrigger && cfg.ramptarget > cfg.ramptrigger) { s.ramp ??= { s: s.set, ta: +cfg.ramptarget }; s.set = Math.round(s.ramp.s - (s.ramp.s - s.ramp.ta) * Math.min(1, (warm - cfg.ramptrigger) / (cfg.ramptarget - cfg.ramptrigger))); } else s.ramp = null;
+    if (warm > toF(cfg.ramptrigger) && +cfg.ramptarget > +cfg.ramptrigger) { s.ramp ??= { s: s.set, ta: toF(cfg.ramptarget) }; s.set = Math.round(s.ramp.s - (s.ramp.s - s.ramp.ta) * Math.min(1, (warm - toF(cfg.ramptrigger)) / (toF(cfg.ramptarget) - toF(cfg.ramptrigger)))); } else s.ramp = null;
     if (s.set == null) s.i = s.out = 0;
     else if (s.manual != null) s.out = s.manual;
     else {
@@ -54,10 +56,10 @@ var api = (() => {
   const slope = n => { const a = hist[Math.max(0, hist.length - 40)], b = hist[hist.length - 1]; return (b[n] - a[n]) / (b[0] - a[0]) * HOUR; };
   function status() {
     const o = f2(), temps = [s.pit, ...s.food].map((v, i) => {
-      const lo = cfg['pall' + i], hi = cfg['palh' + i], c = +cfg['pt' + i] ? +(v + +cfg['po' + i]).toFixed(1) : null;
-      return { n: cfg['pn' + i], c, dph: i && c != null ? +slope(2 + i).toFixed(1) : null, a: { l: lo, h: hi, r: s.ring && s.ring.i == i ? s.ring.t : null } };
+      const lo = cfg['pall' + i], hi = cfg['palh' + i], c = +cfg['pt' + i] ? +(toU(v) + +cfg['po' + i]).toFixed(1) : null;
+      return { n: cfg['pn' + i], c, dph: i && c != null ? +(slope(2 + i) / (C() ? 1.8 : 1)).toFixed(1) : null, a: { l: lo, h: hi, r: s.ring && s.ring.i == i ? s.ring.t : null } };
     });
-    return { time: now(), set: s.manual != null ? -s.manual : s.set, ramp: s.ramp, lid: Math.round(s.lid), temps,
+    return { time: now(), u: unit, set: s.manual != null ? -s.manual : r1(toU(s.set)), ramp: s.ramp && { s: r1(toU(s.ramp.s)), ta: r1(toU(s.ramp.ta)) }, lid: Math.round(s.lid), temps,
       fan: { c: s.lid ? 0 : Math.round(s.out), a: Math.round(s.avg), f: Math.round(o.fan), s: Math.round(o.servo) } };
   }
   function ring(i, t) {
@@ -69,19 +71,33 @@ var api = (() => {
     status().temps.forEach((o, i) => { for (const [t, past] of [['H', o.a.h > 0 && o.c >= o.a.h], ['L', o.a.l > 0 && o.c != null && o.c <= o.a.l && !(i == 0 && s.lid)]]) {
       if (!past) s.hushed[i + t] = 0; else if (!s.ring && !s.hushed[i + t]) ring(i, t); } });
   }
-  let unit = 'F';
+  const kept = {}; // so that a change there and back gives the same numbers
+  function convert(was) { // keeps every stored temperature at the same heat when the units change
+    if (was == C()) return; const to = v => C() ? (v - 32) / 1.8 : v * 1.8 + 32;
+    for (const k in cfg) {
+      const v = cfg[k], n = Number(v); let x;
+      if (/^pal[lh]/.test(k)) x = n && Math.sign(n) * Math.max(1, Math.round(to(Math.abs(n)))); // the sign is its switch
+      else if (/^ramp(trigger|target)/.test(k)) x = Math.round(to(n));
+      else if (/^po\d/.test(k)) x = r1(C() ? n / 1.8 : n * 1.8);
+      else if (/^sp[LH]/.test(k) && v !== '' && n > 0) x = Math.round(to(n));
+      else continue;
+      if (kept[k]?.[0] === v) x = kept[k][1]; kept[k] = [x, v]; cfg[k] = x;
+    }
+  }
   function setTemp(v) {
+    const was = C();
     cfg.ramp = 0; s.ramp = null;
     v = String(v).trim().toUpperCase(); const n = parseFloat(v);
-    if (/[AR]$/.test(v)) cfg.sp = '0' + v.slice(-1);
+    if (/[AR]$/.test(v)) { unit = v.slice(-1); cfg.sp = '0' + unit; }
     else if (v[0] == 'O') { s.set = null; s.manual = null; cfg.sp = 'O'; }
     else if (v[0] == '-' || v.endsWith('%')) { s.set ??= 225; s.manual = Math.min(100, Math.abs(n)); cfg.sp = '-' + s.manual; }
-    else if (n >= 0) { s.set = n; s.manual = null; if (/[CF]$/.test(v)) unit = v.slice(-1); cfg.sp = n + unit; } // without a letter the units stay
+    else if (n >= 0) { unit = real = /[CF]$/.test(v) ? v.slice(-1) : real; s.set = toF(n); s.manual = null; cfg.sp = n + unit; } // without a letter the units stay
+    convert(was);
   }
   function peaks() { // the low after the last lid opening, and the high after that
     const z = hist.findLastIndex(r => r[6] < 0), a = hist.slice(z + 1), b = hist.slice(Math.max(0, z - 4), z + 20); if (z < 0 || a.length < 20) return {};
-    const lo = b.reduce((p, r) => r[2] < p[2] ? r : p), hi = a.filter(r => r[0] > lo[0] && r[0] < lo[0] + 3600).reduce((p, r) => r[2] > p[2] ? r : p, lo), half = hi[0] - lo[0], amp = hi[2] - lo[2];
-    return { L: { time: lo[0], val: lo[2], trend: -1 }, H: { time: hi[0], val: hi[2], trend: 1, half, period: half * 2, amp } };
+    const lo = b.reduce((p, r) => r[2] < p[2] ? r : p), hi = a.filter(r => r[0] > lo[0] && r[0] < lo[0] + 3600).reduce((p, r) => r[2] > p[2] ? r : p, lo), half = hi[0] - lo[0], amp = (hi[2] - lo[2]) / (C() ? 1.8 : 1);
+    return { L: { time: lo[0], val: r1(toU(lo[2])), trend: -1 }, H: { time: hi[0], val: r1(toU(hi[2])), trend: 1, half, period: half * 2, amp } };
   }
   let seen = now(), noted = seen;
   const wait = (v, ms = 350) => new Promise(r => setTimeout(() => r(v), ms));
@@ -94,16 +110,18 @@ var api = (() => {
       setInterval(() => {
         seen = Math.max(seen, now() - 24 * HOUR); // catches up after the device slept
         while (seen < now()) { const dt = Math.min(5, now() - seen); step(dt); seen += dt; if (seen - noted >= 30) { hist.push(row(seen)); noted = seen; } }
-        check(); emit('peaks', peaks()); emit('status', status()); if (pid) emit('pid', { p: s.p, i: s.i, d: s.d, t: s.dt }); }, 2000);
+        check(); emit('peaks', peaks()); emit('status', status()); if (pid) emit('pid', { p: s.p, i: s.i, d: s.d, t: s.dt / (C() ? 1.8 : 1) }); }, 2000);
     },
-    history: () => wait(hist.map(r => r.slice()), 120),
-    config: () => ({ ...cfg }),
+    history: () => wait(hist.map(r => r.map((v, i) => i > 0 && i < 6 ? r1(toU(v)) : v)), 120),
+    config: () => ({ ...cfg, u: real }),
     set(o) {
+      if (o.u) { const was = C(); unit = real = o.u; convert(was); if (s.set != null && s.manual == null) cfg.sp = Math.round(toU(s.set)) + real; }
+      if ('sp' in o) setTemp(o.sp); // first, because it can change the units
       for (const k in o) {
-        if (k == 'sp') setTemp(o[k]);
-        else if (k == 'lid') s.lid = o[k] ? +cfg.ld : 0;
+        if (k == 'sp' || k == 'u') continue;
+        if (k == 'lid') s.lid = o[k] ? +cfg.ld : 0;
         else if (k == 'silence') { if (s.ring) s.hushed[s.ring.i + s.ring.t] = 1; s.ring = null; emit('alarm', {}); }
-        else if (k == 'pid') { pid = !!o[k]; if (pid) emit('pid', { p: s.p, i: s.i, d: s.d, t: s.dt }); }
+        else if (k == 'pid') { pid = !!o[k]; if (pid) emit('pid', { p: s.p, i: s.i, d: s.d, t: s.dt / (C() ? 1.8 : 1) }); }
         else if (k in cfg) cfg[k] = o[k];
         if (/^pal/.test(k)) s.hushed = {};
       }
