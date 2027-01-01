@@ -1,29 +1,40 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <Preferences.h>
+#include <esp_system.h>
+#include <driver/gpio.h>
 unsigned long fakeMillis = 5; bool clockStopped;
-FakeSerial Serial; FakeEsp ESP; TwoWire Wire; FakeAds ads; FakeLcd screen;
+FakeSerial Serial; FakeEsp ESP; TwoWire Wire(0), Wire1(1); FakeAds ads, ads2; FakeLcd screen;
 std::string prefsFile = "/dev/null"; int prefsWrites;
-int pinLevel[64]; uint32_t buzzerDuty;
+int pinLevel[64]; uint32_t buzzerDuty; int pinOut[64]; uint32_t ledcDuty[64], ledcHz[64], ledcBits[64]; double analogMv[64];
+void (*isr[64])(); void attachInterrupt(uint8_t p, void (*f)(), int) { isr[p] = f; }
+// As in the ESP32 core, digitalWrite() does nothing until pinMode() has made the pin an output
+bool isOutput[64]; int enabledAtBoot;
+void digitalWrite(int p, int v) { if (isOutput[p]) pinOut[p] = v; }
+void gpio_set_level(gpio_num_t p, uint32_t v) { pinOut[p] = v; }
+uint32_t analogReadMilliVolts(uint8_t p) { return p > 10 ? 0 : (uint32_t)lround(max(0., min(3100., analogMv[p]))); }
+esp_reset_reason_t resetReason = ESP_RST_POWERON; esp_reset_reason_t esp_reset_reason() { return resetReason; }
 struct PinInit { PinInit() { for (int &p : pinLevel) p = HIGH; } } pinInit;
-void pinMode(int, int) {}
+void pinMode(int p, int mode) { if (mode == OUTPUT) { isOutput[p] = true; if (pinOut[p]) ++enabledAtBoot; } }
 int digitalRead(int p) { return pinLevel[p]; }
-uint32_t buzzerHz; bool ledcAttach(uint8_t, uint32_t hz, uint8_t) { buzzerHz = hz; return true; }
-bool ledcWrite(uint8_t, uint32_t d) { buzzerDuty = d; return true; }
+uint32_t buzzerHz; bool ledcAttach(uint8_t p, uint32_t hz, uint8_t bits) { ledcHz[p] = hz; ledcBits[p] = bits; if (p == 40) buzzerHz = hz; return true; }
+bool ledcWrite(uint8_t p, uint32_t d) { ledcDuty[p] = d; if (p == 40) buzzerDuty = d; return true; }
 
 void FakeAds::write(const std::vector<uint8_t> &d) {
   if (d.empty()) return;
   reg = d[0];
   if (d.size() == 3 && reg == 1) {
     config = d[1] << 8 | d[2];
-    // must be: start, single-ended input, +/-4.096V, single shot
-    if (!(config & 0x8000) || !(config & 0x4000) || (config & 0x0e00) != 0x0200 || !(config & 0x0100)) { puts("BAD ADS1115 CONFIG"); exit(1); }
-    channel = (config >> 12) & 3; busy = true; doneAt = fakeMillis + 8;
+    // must be: start, single shot, and the input and range that suit what is wired there
+    channel = (config >> 12) & 7; const int range = (config >> 9) & 7;
+    const bool sensitive = this == &ads2 && (channel == 0 || channel == 7);
+    if (!(config & 0x8000) || !(config & 0x0100) || range != (sensitive ? 5 : 1) || (!sensitive && channel < 4)) { puts("BAD ADS1115 CONFIG"); exit(1); }
+    fullScale = sensitive ? 0.256 : 4.096; busy = true; doneAt = fakeMillis + 8;
     if ((config & 0x00e0) != 0x0080) { puts("BAD ADS1115 RATE"); exit(1); }
   }
 }
 std::vector<uint8_t> FakeAds::read() {
-  if (busy && fakeMillis >= doneAt) { busy = false; result = (int16_t)lround(volts[channel] / 4.096 * 32768); }
+  if (busy && fakeMillis >= doneAt) { busy = false; const double v = channel == 0 ? volts[0] - volts[1] : volts[channel - 4]; result = (int16_t)max(-32768., min(32767., round(v / fullScale * 32768))); }
   uint16_t v = reg == 0 ? (uint16_t)result : (uint16_t)((config & 0x7fff) | (busy ? 0 : 0x8000));
   return {(uint8_t)(v >> 8), (uint8_t)v};
 }

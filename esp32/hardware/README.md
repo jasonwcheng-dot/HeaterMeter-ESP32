@@ -146,7 +146,7 @@ The converter holds its feedback pin at 0.8V. Four 0.1% resistors and one 1% res
 | 0V | 11.5V, 11.9V at most with part tolerances |
 | 3.3V | 4.8V |
 
-The electronic fuse trips between 12.2V and 12.9V. The firmware measures the real voltage and corrects it.
+The electronic fuse trips between 12.2V and 12.9V. The firmware measures the real voltage to check it, and leaves the regulating to the converter.
 
 ## Keeping the blower off
 
@@ -171,7 +171,7 @@ The aim is that the unit survives occasional rain without a sealed case. It isn'
 
 ## What the firmware must do
 
-The breadboard firmware doesn't do these yet. **Don't connect a blower until it does.**
+The firmware in this repository follows these rules. They have only been tested in simulation, so follow [the bench tests](../SAFETY.md#tests-on-a-real-board) before connecting a blower near a fire.
 
 1. Send heartbeats from the control loop itself, at least every 0.1 seconds. Never use a timer or a PWM output for them. After a late heartbeat, turn both enables off before sending the next one, or the blower restarts at its old voltage.
 2. Start and restart the blower at its lowest voltage and ramp up. The fuse can overheat and cut out if the blower starts at full voltage.
@@ -186,7 +186,7 @@ The breadboard firmware doesn't do these yet. **Don't connect a blower until it 
 10. Hold the blower to 1.2A on average, and allow 1.5A only for short bursts. 1.5A is the RJ45's full rating near room temperature.
 11. Read the thermocouple and its socket temperature, and correct for the converter's input resistance (reads 0.62% low).
 12. Offer a one-time thermocouple zero: short the socket, then store the offset. Without it the reading can be off by up to 4.6°C (8°F).
-13. Run the blower voltage PWM at 20kHz or more, and move the screen to its own I2C bus (GPIO 41 and 42, address 0x27), the buzzer to GPIO 40. The breadboard firmware still uses the breadboard pins.
+13. Run the blower voltage PWM at 20kHz or more, and move the screen to its own I2C bus (GPIO 41 and 42, address 0x27), the buzzer to GPIO 40.
 
 ## Layout rules
 

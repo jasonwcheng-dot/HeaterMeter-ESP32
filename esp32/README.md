@@ -2,57 +2,28 @@
 
 An experimental port of the HeaterMeter v4.3 controller firmware to the ESP32-S3. The aim is one board that does the work of both the Arduino chip and the Raspberry Pi.
 
-> **Don't run a grill with this yet.** This version has no blower or servo output, on purpose. It also lacks the safety features listed under [What's missing](#whats-missing).
+> **Never leave a fire alone with this yet.** It now drives the blower and damper and has safety stops, but all of it has only been tested in simulation. Nothing here has run on a real board.
 
 The control, probe, alarm and menu code is Bryan Mayland's, from [HeaterMeter](https://github.com/CapnBry/HeaterMeter) (copyright 2019, MIT License). This folder starts from his files in `arduino/heatermeter`, and the git history shows every change made to them.
 
 ## What works
 
-- Three thermistor probes (pit, food 1 and food 2) read through an ADS1115 converter
-- The v4.3's PID control, lid-open mode, alarms and settings. It calculates the blower and damper positions and shows them, but doesn't drive anything
+- Pit probe: a thermistor or a type K thermocouple. Three thermistor food probes
+- Blower speed by voltage, 5V to 11.2V, for any 12V HeaterMeter blower
+- Servo damper, with the v4.3's end positions and slow movement
+- [Safety stops and warnings](SAFETY.md)
+- The v4.3's PID control, lid-open mode, alarms and settings
 - The v4.3's four buttons, 16x2 screen and menus
 - The v4.3's serial commands and reports
 - A preview of the [web page](web/README.md), with a simulated cook. The firmware doesn't serve it yet
 
-## Parts
+## Hardware
 
-- ESP32-S3-DevKitC-1 (N8R8)
-- ADS1115 converter board
-- HeaterMeter-style thermistor probe, plus one 10k 1% resistor for each probe
-- Optional: 16x2 screen with an I2C board, four push buttons, passive piezo buzzer
+The firmware is written for the [HeaterMeter ESP32 board](hardware/README.md). Its pins are in `HeaterMeterESP32/hal_esp32.h`.
 
-You can start with only the ESP32 board. The screen text appears in the Serial Monitor.
+You can also start with a bare ESP32-S3-DevKitC-1. The screen text appears in the Serial Monitor, and the buttons work from there too. Without the rest of the board it shows "No Pit Probe" and a charger warning, and keeps both outputs off.
 
-## Wiring
-
-Unplug USB before changing any wiring.
-
-| ESP32-S3 pin | Connects to |
-| --- | --- |
-| GPIO 4, 5, 6, 7 | Left, Right, Up and Down buttons, each to GND |
-| GPIO 8 | SDA on the ADS1115 and the screen |
-| GPIO 9 | SCL on the ADS1115 and the screen |
-| GPIO 10 | Buzzer, other side to GND |
-
-| ADS1115 pin | Connects to |
-| --- | --- |
-| VDD | ESP32 **3V3** pin, never 5V |
-| GND, ADDR | GND |
-| A0 | Pit probe |
-| A1 | Food probe 1 |
-| A2 | Food probe 2 |
-| A3 | ESP32 3V3 pin |
-
-For each probe, put a 10k resistor between its ADS1115 input and 3V3, and connect the probe between that input and GND. Give unused probe inputs the resistor too, or they may show a random temperature.
-
-A3 measures the 3.3V supply, so small changes in it don't affect the readings. That leaves no input for food probe 3, which always shows as unplugged.
-
-**Screen power depends on the screen:**
-
-- **3.3V screen:** connect VCC to 3V3 and GND to GND, with SDA and SCL straight to the ESP32.
-- **5V screen:** connect VCC to the 5V pin and GND to GND. Put an I2C level shifter in the SDA and SCL wires. Never connect them straight to the ESP32, because they can carry 5V.
-
-If the screen lights up but shows nothing or solid blocks, turn the small contrast screw on its I2C board.
+**Don't build the blower and servo circuit on a breadboard.** The firmware relies on the board's fuses, watchdog and current measurement.
 
 ## Upload
 
@@ -69,6 +40,13 @@ Lines starting with `#` show the screen. Lines starting with `$` are HeaterMeter
 | `l` `r` `u` `d` | Presses Left, Right, Up or Down |
 | `L` | Holds Left |
 | `/config` | Prints all settings |
+| `/set?sp=-50` | Manual mode at 50%. Use `/set?sp=225F` to go back |
+| `/set?pc0,,,,,3` | Thermocouple as the pit probe. `1` is a thermistor |
+| `/set?tz=1` | Stores the thermocouple's zero (see below) |
+| `/set?ot=550,20` | Highest pit temperature, then minutes at full output without a rise |
+| `/set?sf=1` | Answers a warning, like pressing a button |
+
+Every 4 seconds `HMOU` reports the blower setting, the measured blower voltage, the cable current, the 15V supply and the blower's rpm. `HMSF` reports a warning when it starts or ends.
 
 ## Check the probes
 
@@ -78,8 +56,18 @@ The default probe type is the ThermoWorks Pro-Series, as on the v4.3.
 2. Put it in boiling water. It should read 212°F at sea level, and about 1.8°F less for each 1,000 feet of altitude.
 3. Unplug it. The screen should show "No Pit Probe" within about 2 seconds. A shorted probe or its wiring shows the same message.
 
+**Thermocouple zero, once per board:** push a short piece of bare copper wire into both holes of the thermocouple socket, wait 5 seconds and send `/set?tz=1`. Without this it can read up to 8°F off. It refuses if the socket isn't shorted.
+
+Water on a probe's plug can make a wrong temperature look normal. Don't trust a reading from a wet plug.
+
 ## Changes from the v4.3
 
+- The blower gets a steady voltage of up to 11.2V (the v4.3 reached about 12V). Its starting boost rises over half a second.
+- The blower starts only after 10 seconds of good pit readings.
+- Manual mode also stops when the pit probe fails. A food probe never takes over from the pit probe.
+- Changing the units also converts the set temperature. Alarm limits and probe offsets keep their numbers, as on the v4.3.
+- The set temperature can't be higher than 27°F below the highest pit temperature allowed.
+- The "invert fan" setting is ignored, because it would run the blower at 0%.
 - **Reset config** happens only if you choose Yes and then press Right. On the v4.3, letting the menu time out on Yes also resets.
 - Screen brightness only switches the light on or off, because common I2C boards can't dim.
 - Settings are saved to flash about 2 seconds after the last change.
@@ -90,17 +78,17 @@ The default probe type is the ThermoWorks Pro-Series, as on the v4.3.
 
 ## What's missing
 
-- Blower and servo output
-- Thermocouple pit probes
-- Shutdown on over-temperature, restart after a crash, and detection of a stalled blower or a probe that has fallen out
-- Stopping the blower in manual mode when the pit probe fails. The v4.3 doesn't do this either
 - Wi-Fi, the web page and graphs
+- A menu for the probe type, the highest pit temperature and the thermocouple zero. They are serial commands for now
+- Speed control over a 4-wire fan's own wire. Those fans run by voltage, like the others
+- Finding each blower's lowest reliable speed. Set the minimum blower speed yourself, as on the v4.3
 
 ## Tests
 
 `tests/run.sh` runs on a PC with bash, g++ and the `timeout` command (missing on a stock Mac), no ESP32 needed.
 
-- It puts the original v4.3 source and this port through the same simulated session of cooks, button presses, alarms, commands and probe readings, then checks that the screen text, serial reports and servo positions are identical. Both are built for a PC, so this doesn't reproduce the v4.3 chip itself. The version line, buzzer and diagnostics page aren't compared.
-- It checks the probe, screen, button and settings code against a simulated ADS1115 and screen.
+- It puts the original v4.3 source and this port through the same simulated session of cooks, button presses, alarms, commands and probe readings, then checks that the screen text, serial reports and servo positions are identical. Both are built for a PC, so this doesn't reproduce the v4.3 chip itself. The version line, buzzer and diagnostics page aren't compared, and the new safety stops are switched off for this comparison.
+- It checks the probe, screen, button and settings code against simulated converters and a screen.
+- It runs the whole firmware on a simulated board with a blower, servo and cable, and breaks one thing at a time: probes, fuses, cable shorts, a weak charger, a stuck servo or blower, a frozen program, a fire that goes out. Then it breaks things at random for about an hour of simulated time.
 
-The simulation can't show how real parts behave. **This has not run on a real board yet.**
+The simulation can't show how real parts behave. The tests that need a real board are listed in [SAFETY.md](SAFETY.md#tests-on-a-real-board).

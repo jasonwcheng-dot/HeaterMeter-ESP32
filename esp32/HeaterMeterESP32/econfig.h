@@ -9,6 +9,8 @@
 void econfig_setup(void);
 // Saves changes once they have settled, to limit flash wear
 void econfig_doWork(void);
+// Have econfig_doWork() save without waiting, for what must survive a power cut
+void econfig_urgent(void);
 // Saves changes now
 void econfig_flush(void);
 

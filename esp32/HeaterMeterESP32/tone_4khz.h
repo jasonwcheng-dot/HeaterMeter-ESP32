@@ -1,7 +1,8 @@
 #ifndef __TONE4KHZ_H__
 #define __TONE4KHZ_H__
 
-#define PIN_ALARM 10 // passive piezo buzzer
+#include "hal_esp32.h"
+#define PIN_ALARM PIN_BUZZER // passive piezo buzzer
 
 void tone4khz_init(void);
 // Sounds for dur milliseconds. Call tone4khz_doWork() often so it stops on time.

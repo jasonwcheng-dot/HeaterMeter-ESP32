@@ -1,34 +1,10 @@
-// Tests the ESP32 hardware layer against a simulated ADS1115, screen and buttons.
-#include "hmcore.h"
-#include "econfig.h"
-#include <Wire.h>
-#include <Preferences.h>
-extern int pinLevel[64]; extern uint32_t buzzerDuty, buzzerHz;
-static int passed, failed;
-#define CHECK(c) do { if (c) ++passed; else { ++failed; printf("FAILED line %d: %s  [%s|%s] pit %.1f%c\n", __LINE__, #c, screen.row(0).c_str(), screen.row(1).c_str(), pid.Probes[0]->Temperature, pid.Probes[0]->getTempStatus()); } } while (0)
-static void run(unsigned long ms) { for (unsigned long t = fakeMillis + ms; fakeMillis < t;) { ++fakeMillis; hmcoreLoop(); } }
-static double supply = 3.3;
-static void plug(int input, double f) { // f < -400 means unplugged
-  double r = 1e12;
-  if (f > -400) {
-    double k = (f - 32) / 1.8 + 273.15, lo = 0, hi = 20;
-    for (int i = 0; i < 60; ++i) { double x = (lo + hi) / 2, inv = 7.3431401e-4 + 2.1574370e-4 * x + 9.5156860e-8 * x * x * x; (inv < 1 / k ? lo : hi) = x; }
-    r = exp(lo);
-  }
-  r = 1 / (1 / r + 1 / 6e6); // the ADS1115 input loads the divider
-  ads.volts[input] = supply * r / (r + 10000);
-}
-static void setSupply(double v) { for (double &x : ads.volts) x *= v / supply; supply = v; }
-static void press(int pin, int ms = 100) { // with contact bounce
-  for (int i = 0; i < 5; ++i) { pinLevel[pin] ^= 1; run(1); } pinLevel[pin] = LOW; run(ms);
-  for (int i = 0; i < 5; ++i) { pinLevel[pin] ^= 1; run(1); } pinLevel[pin] = HIGH; run(350);
-}
-static bool shows(const char *s) { return (screen.row(0) + "|" + screen.row(1)).find(s) != std::string::npos; }
+// Tests probes, screen, buttons and settings against a simulated board.
+#include "board.h"
 
 int main(int argc, char **argv) {
   prefsFile = argv[1]; const std::string stage = argv[2];
-  for (int i = 0; i < 3; ++i) plug(i, -999);
-  if (stage == "nohardware") { ads.present = screen.present = false; }
+  powerUp();
+  if (stage == "nohardware") { ads.present = ads2.present = screen.present = false; }
   if (stage == "badflash") { // offsets are those of the v4.3 settings layout
     econfig_setup(); const float nan = NAN, inf = INFINITY, minus = -10000;
     econfig_write_word((void *)2, 0x8000); econfig_write_block(&nan, (void *)11, 4);
@@ -47,7 +23,7 @@ int main(int argc, char **argv) {
         CHECK(pit.hasTemperature() && fabs(pit.Temperature - f) < (f < 50 ? 2.5 : 1.0));
       }
     }
-    setSupply(3.3); plug(0, 200); plug(1, 140); run(1500); pid.setSetPoint(225); run(1500); // clears lid mode after the big drop
+    setSupply(3.3); plug(0, 200); plug(1, 140); run(12000); pid.setSetPoint(225); run(1500); // clears lid mode after the big drop
     CHECK(shows("Pit:200")); CHECK(pid.getPidOutput() > 80);
     // Unplugging: never a made-up temperature on the way, and no output within 2 seconds
     plug(0, -999); bool madeUp = false; unsigned long t0 = fakeMillis, off = 0;
@@ -58,7 +34,7 @@ int main(int argc, char **argv) {
     // Losing the converter, or its supply reading, must look like no probe
     ads.present = false; run(3500); CHECK(!pit.hasTemperature()); CHECK(pid.getPidOutput() == 0); ads.present = true; run(3000); CHECK(pit.hasTemperature());
     ads.volts[3] = 1.0; run(2500); CHECK(!pit.hasTemperature()); ads.volts[3] = 3.3; run(3000); CHECK(pit.hasTemperature());
-    CHECK(!pid.Probes[TEMP_FOOD3]->hasTemperature());
+    CHECK(!pid.Probes[TEMP_FOOD3]->hasTemperature()); plug(3, 150); run(3000); CHECK(fabs(pid.Probes[TEMP_FOOD3]->Temperature - 150) < 1); plug(3, -999); run(12000); CHECK(!pid.Probes[TEMP_FOOD3]->hasTemperature());
     // Buttons
     press(PIN_BTN_RIGHT); CHECK(shows("Set temperature:")); CHECK(shows("225"));
     press(PIN_BTN_UP); CHECK(shows("230")); press(PIN_BTN_DOWN); press(PIN_BTN_DOWN); CHECK(shows("220"));
@@ -88,9 +64,9 @@ int main(int argc, char **argv) {
     // A shorted probe is no temperature
     double v = ads.volts[0]; ads.volts[0] = 0; run(3000); CHECK(!pit.hasTemperature()); CHECK(pid.getPidOutput() == 0); ads.volts[0] = v; run(3000);
     // Commands with impossible values
-    for (const char *c : {"/set?sp=65536F", "/set?sp=40000F"}) { Serial.in = std::string(c) + "\n"; run(100); CHECK(pid.getSetPoint() == 1000); }
+    for (const char *c : {"/set?sp=65536F", "/set?sp=40000F"}) { Serial.in = std::string(c) + "\n"; run(100); CHECK(pid.getSetPoint() == 523); } // 15C below the highest pit temperature
     float a0 = pit.Steinhart[0];
-    for (const char *c : {"/set?pc0=1e99", "/set?pc0=nan", "/set?pidp=nan", "/set?pidi=1e99", "/set?pc0,,,,-10000", "/set?sp=-2147483648F", "/set?pc1,,,,,7", "/set?pc0,,,,,3", "/set?sp=", "/set?pc", "/set?pn", "/set?pid", "/set?", "/"}) { Serial.in = std::string(c) + "\n"; run(1100); }
+    for (const char *c : {"/set?pc0=1e99", "/set?pc0=nan", "/set?pidp=nan", "/set?pidi=1e99", "/set?pc0,,,,-10000", "/set?sp=-2147483648F", "/set?pc1,,,,,7", "/set?pc1,,,,,3", "/set?sp=", "/set?pc", "/set?pn", "/set?pid", "/set?", "/"}) { Serial.in = std::string(c) + "\n"; run(1100); }
     CHECK(pit.Steinhart[0] == a0); CHECK(isfinite(pid.Pid[PIDP]) && isfinite(pid.Pid[PIDI])); CHECK(pit.getProbeType() == PROBETYPE_INTERNAL); CHECK(pid.Probes[1]->getProbeType() == PROBETYPE_INTERNAL);
     CHECK(pit.Steinhart[3] == 10000); CHECK(isfinite(pit.Temperature) && isfinite(pit.TemperatureAvg));
     Serial.in = "/set?ld=256,99999\n"; run(100); CHECK(pid.LidOpenOffset == 100); CHECK(pid.getLidOpenDuration() == 65535); Serial.in = "/set?ld=6,240\n"; run(100);

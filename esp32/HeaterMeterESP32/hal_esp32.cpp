@@ -1,6 +1,7 @@
 // ESP32-S3 hardware layer for HeaterMeter: I2C setup and buttons.
 #include <Arduino.h>
 #include <Wire.h>
+#include <esp_task_wdt.h>
 #include "hmcore.h"
 
 #define DEBOUNCE_MS 15
@@ -15,7 +16,44 @@ void halSetup(void)
   pinMode(PIN_BTN_UP, INPUT_PULLUP);
   pinMode(PIN_BTN_DOWN, INPUT_PULLUP);
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
-  Wire.setTimeOut(20);
+  Wire.setTimeOut(10);
+  Wire1.begin(PIN_LCD_SDA, PIN_LCD_SCL);
+  Wire1.setTimeOut(20);
+}
+
+static SemaphoreHandle_t controlMutex;
+
+// Before the control task runs there is nothing to share with
+void controlLock(void)
+{
+  if (controlMutex != NULL)
+    xSemaphoreTake(controlMutex, portMAX_DELAY);
+}
+
+void controlUnlock(void)
+{
+  if (controlMutex != NULL)
+    xSemaphoreGive(controlMutex);
+}
+
+static void controlTask(void *)
+{
+  esp_task_wdt_add(NULL); // restart if this stops for 5 seconds
+  TickType_t wake = xTaskGetTickCount();
+  for (;;)
+  {
+    hmcoreControl();
+    esp_task_wdt_reset();
+    vTaskDelayUntil(&wake, pdMS_TO_TICKS(5));
+  }
+}
+
+void controlStart(void)
+{
+  controlMutex = xSemaphoreCreateMutex(); // lends its priority, so the menu can't delay the control
+  if (controlMutex == NULL || xTaskCreatePinnedToCore(controlTask, "control", 8192, NULL,
+    configMAX_PRIORITIES - 5, NULL, 1) != pdPASS)
+    ESP.restart(); // without it nothing runs the blower either
 }
 
 static unsigned char readPins(void)

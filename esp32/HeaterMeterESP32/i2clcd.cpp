@@ -14,8 +14,8 @@ bool I2cLcd::probe(void)
   {
     if (a > 0x27 && a < 0x38)
       continue;
-    Wire.beginTransmission(a);
-    if (Wire.endTransmission() == 0)
+    Wire1.beginTransmission(a);
+    if (Wire1.endTransmission() == 0)
     {
       _addr = a;
       return true;
@@ -27,10 +27,10 @@ bool I2cLcd::probe(void)
 void I2cLcd::sendNibble(uint8_t nibble)
 {
   const uint8_t pins = (nibble << 4) | _light;
-  Wire.beginTransmission(_addr);
-  Wire.write((uint8_t)(pins | LCD_E));
-  Wire.write(pins);
-  if (Wire.endTransmission() != 0)
+  Wire1.beginTransmission(_addr);
+  Wire1.write((uint8_t)(pins | LCD_E));
+  Wire1.write(pins);
+  if (Wire1.endTransmission() != 0)
     _addr = 0; // doWork() starts again
 }
 
@@ -38,16 +38,16 @@ void I2cLcd::send(uint8_t value, uint8_t rs)
 {
   const uint8_t high = (value & 0xf0) | rs | _light;
   const uint8_t low = (value << 4) | rs | _light;
-  Wire.beginTransmission(_addr);
-  Wire.write(high);
-  Wire.write((uint8_t)(high | LCD_E));
-  Wire.write(high);
-  Wire.write(low);
-  Wire.write((uint8_t)(low | LCD_E));
-  Wire.write(low);
+  Wire1.beginTransmission(_addr);
+  Wire1.write(high);
+  Wire1.write((uint8_t)(high | LCD_E));
+  Wire1.write(high);
+  Wire1.write(low);
+  Wire1.write((uint8_t)(low | LCD_E));
+  Wire1.write(low);
   // At 100kHz the next byte takes longer than the 37us the screen needs.
   // If this fails, the screen was unplugged.
-  if (Wire.endTransmission() != 0)
+  if (Wire1.endTransmission() != 0)
     _addr = 0;
 }
 
@@ -111,16 +111,7 @@ void I2cLcd::setBacklight(uint8_t v, bool store)
   v = min(v, (uint8_t)100);
   if (store)
     _backlight = v;
-  const uint8_t light = v ? 0x08 : 0x00;
-  if (light == _light)
-    return;
-  _light = light;
-  if (_addr != 0)
-  {
-    Wire.beginTransmission(_addr);
-    Wire.write(_light);
-    Wire.endTransmission();
-  }
+  _light = v ? 0x08 : 0x00; // doWork() sends it
 }
 
 void I2cLcd::doWork(void)
@@ -138,6 +129,14 @@ void I2cLcd::doWork(void)
   }
   if (_addr == 0)
     return;
+
+  if (_light != _lightShown)
+  {
+    Wire1.beginTransmission(_addr);
+    Wire1.write(_light);
+    if (Wire1.endTransmission() == 0)
+      _lightShown = _light;
+  }
 
   for (uint8_t g = 0; g < 8 && _addr != 0; ++g)
     if (_glyphsChanged & (1 << g))

@@ -28,6 +28,15 @@ static void settle() { // let the original's own ADC interrupt code see the new 
 static std::string row(int r) { return std::string((char *)lcd.ram[r], 16); }
 #else
 #include <Wire.h>
+#include "outputs.h"
+#include "safety.h"
+// The original has no board supply, thermocouple or safety stops, so these do nothing here
+void outputsSetup() {} void outputsDoWork() {} void outputsShutdown() {} void blowerRequest(unsigned char) {}
+float outputsBlowerVolts() { return 0; } float outputsRailVolts() { return 0; } float outputsSetVolts() { return 0; } float outputsAmps() { return 0; } unsigned outputsBlowerRpm() { return 0; }
+void safetySetup() {} void safetyDoWork() {} bool safetyBlocksOutput() { return false; } void safetyButton() {} void safetyCookChanged() {} void safetyProbeChanged() {} bool safetyIsSounding() { return false; } bool safetyText(char *, char *) { return false; }
+void safetyReport() {} void safetyReportIfChanged() {} void safetyStoreParam(unsigned char, int) {} int safetySetPointMax() { return 1000; }
+bool thermocoupleRead(float *) { return false; } bool thermocoupleZero() { return false; } void controlLock() {} void controlUnlock() {}
+void hmcoreLoop() { hmcoreCommands(); hmcoreControl(); hmcoreUi(); }
 unsigned int analogReadOver(unsigned char pin, unsigned char bits) { return adc10[pin] * 16 >> (14 - bits); }
 unsigned char analogReadRange(unsigned char) { return 0; }
 unsigned int analogSupplyMillivolts() { return 3300; }
@@ -43,7 +52,7 @@ static void flushLog() {
   while (p < o.size()) {
     size_t e = o.find('\n', p); if (e == std::string::npos) break;
     std::string l = o.substr(p, e - p); p = e + 1;
-    if (l.empty() || l[0] == '#' || l.find("UCID") != std::string::npos) continue;
+    if (l.empty() || l[0] == '#' || l.find("UCID") != std::string::npos || l.find("HMOU") != std::string::npos) continue;
     printf("%lu %s\n", fakeMillis, l.c_str());
   }
   o.erase(0, p);

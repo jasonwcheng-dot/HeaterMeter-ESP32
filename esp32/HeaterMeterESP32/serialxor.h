@@ -14,30 +14,47 @@ public:
     {
       _preambleSent = true;
       _xsum = 0;
-      Serial.write('$');
+      put('$');
     }
     _xsum ^= ch;
-    return Serial.write(ch);
+    put(ch);
+    return 1;
   }
   
   void nl(void)
   {
-    Serial.write('*');
+    put('*');
     hexwrite(_xsum / 16);
     hexwrite(_xsum % 16);
-    Serial.write('\n');
+    put('\n');
+    flushLine();
     _preambleSent = false;
   }
   
 private:
   boolean _preambleSent;
   uint8_t _xsum;
+  // The ESP32's driver needs 32 bytes of memory for each write, so give it whole lines
+  uint8_t _line[128];
+  uint8_t _length;
 
-  inline void hexwrite(uint8_t val) const 
+  void flushLine(void)
   {
-    val = val < 10 ? val + '0' : val + 'A' - 10; 
-    Serial.write(val);
-  };
+    Serial.write(_line, _length);
+    _length = 0;
+  }
+
+  void put(uint8_t ch)
+  {
+    _line[_length++] = ch;
+    if (_length == sizeof(_line))
+      flushLine();
+  }
+
+  void hexwrite(uint8_t val)
+  {
+    put(val < 10 ? val + '0' : val + 'A' - 10);
+  }
 };
 
 extern SerialXorChecksum SerialX;

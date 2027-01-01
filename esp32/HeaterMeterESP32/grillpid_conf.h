@@ -4,7 +4,6 @@
 #define GRILLPID_SERIAL_ENABLED
 #define GRILLPID_SERVO_ENABLED
 //#define GRILLPID_DYNAMIC_RANGE // AVR only: switches the ADC to its 1.1V reference
-//#define GRILLPID_FEEDVOLT_DEBUG
 
 #define TEMP_PIT    0
 #define TEMP_FOOD1  1
@@ -22,10 +21,6 @@
 #define TEMP_MEASURE_PERIOD 1000
 // Number of TEMP_MEASURE_PERIOD per Long PWM mode period
 #define TEMP_LONG_PWM_CNT 10
-// Number of times the ouput is adusted over TEMP_MEASURE_PERIOD
-// This affects fan boost mode and PIDFLAG_FAN_FEEDVOLT output
-// Set to 0 to disable both of these
-#define TEMP_OUTADJUST_CNT 3
 // 2/(1+Number of samples used in the exponential moving average)
 #define TEMPPROBE_AVG_SMOOTH (2.0f/(1.0f+60.0f))
 #define PIDOUTPUT_AVG_SMOOTH (2.0f/(1.0f+240.0f))

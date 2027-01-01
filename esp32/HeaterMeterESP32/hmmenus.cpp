@@ -5,6 +5,7 @@
 #include "floatprint.h"
 #include "bigchars.h"
 #include "tone_4khz.h"
+#include "safety.h"
 
 static state_t menuHome(button_t button);
 static state_t menuSetpoint(button_t button);
@@ -219,6 +220,19 @@ static void updateHome(void)
 
   // Fixed pit area
   lcd.setCursor(0, 0);
+  char warning[17];
+  const bool hasWarning = !pid.isDisabled() && safetyText(buffer, warning);
+  if (state == ST_HOME_ALARM && safetyIsSounding())
+  {
+    lcd.write(buffer, 16);
+    lcd.setCursor(0, 1);
+    lcd.write(warning, 16);
+    return;
+  }
+  if (hasWarning)
+    memcpy(warning, buffer, sizeof(warning)); // silenced, so it only takes turns with the food probes
+  const bool showWarning = hasWarning && (millis() / 1000) % 4 >= 2;
+
   if (state == ST_HOME_ALARM)
   {
     uint8_t id = pid.getAlarmId();
@@ -306,6 +320,8 @@ static void updateHome(void)
       buffer[sizeof(buffer) - 1] = '\0';
     }
 
+    if (showWarning && probeIndex == probeIdxHigh)
+      memcpy(buffer, warning, sizeof(buffer));
     lcd.setCursor(0, probeIndex - probeIdxLow + 1);
     lcd.print(buffer);
   }
@@ -618,7 +634,10 @@ static state_t menuAlarmTriggered(button_t button)
     Menus.setUpdateDisplay(&updateHome);
   else if (button & BUTTON_ANY)
   {
-    silenceRingingAlarm();
+    if (safetyIsSounding())
+      safetyButton();
+    else
+      silenceRingingAlarm();
     return ST_LAST;
   }
 

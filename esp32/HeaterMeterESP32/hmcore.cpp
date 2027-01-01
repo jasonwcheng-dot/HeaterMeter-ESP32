@@ -3,6 +3,8 @@
 #include "econfig.h"
 
 #include "hmcore.h"
+#include "outputs.h"
+#include "safety.h"
 
 #ifdef HEATERMETER_RFM12
 #include "rfmanager.h"
@@ -154,7 +156,8 @@ void storePidMode()
 
 void storeSetPoint(int sp)
 {
-  sp = constrain(sp, -100, SETPOINT_MAX);
+  sp = constrain(sp, -100, min(SETPOINT_MAX, safetySetPointMax()));
+  safetyCookChanged();
   // If the setpoint is >0 that's an actual setpoint.  
   // 0 or less is a manual fan speed
   if (sp > 0)
@@ -168,6 +171,15 @@ void storeSetPoint(int sp)
   }
 
   storePidMode();
+}
+
+// After a change of units, probe type or highest pit temperature
+static void limitSetPoint(void)
+{
+  if (pid.getUnits() != 'C' && pid.getUnits() != 'F') // engineering modes, without a real temperature
+    return;
+  if (pid.getSetPoint() > safetySetPointMax() && pid.getPidMode() <= PIDMODE_AUTO_LAST)
+    storeSetPoint(safetySetPointMax());
 }
 
 static void storeProbeOffset(unsigned char probeIndex, int offset)
@@ -191,14 +203,18 @@ static void storeProbeOffsetLegacy(unsigned char probeIndex)
 
 static void storeProbeType(unsigned char probeIndex, unsigned char probeType)
 {
-  // Wireless and thermocouple probes aren't supported yet
-  if (probeType != PROBETYPE_DISABLED && probeType != PROBETYPE_INTERNAL)
+  // Wireless probes aren't supported, and only the pit has a thermocouple socket
+  if (probeType != PROBETYPE_DISABLED && probeType != PROBETYPE_INTERNAL
+    && !(probeType == PROBETYPE_TC_ANALOG && probeIndex == TEMP_PIT))
     return;
   unsigned char ofs = getProbeConfigOffset(probeIndex, offsetof( __eeprom_probe, probeType));
   if (ofs != 0)
   {
     pid.setProbeType(probeIndex, probeType);
+    if (probeIndex == TEMP_PIT)
+      safetyProbeChanged();
     econfig_write_byte((void *)(uintptr_t)ofs, probeType);
+    limitSetPoint();
   }
 }
 
@@ -451,6 +467,8 @@ static void storeProbeCoeff(unsigned char probeIndex, char *vals)
     }
   }
 
+  if (probeIndex == TEMP_PIT)
+    safetyProbeChanged();
   if (*vals)
     storeProbeTypeOrMap(probeIndex, atoi(vals));
   reportProbeCoeff(probeIndex);
@@ -458,6 +476,8 @@ static void storeProbeCoeff(unsigned char probeIndex, char *vals)
 
 static void reboot(void)
 {
+  outputsShutdown();
+  controlUnlock(); // econfig_flush() takes it
   econfig_flush();
   ESP.restart();
 }
@@ -487,11 +507,24 @@ static void reportPidParams(void)
   Serial_nl();
 }
 
-static void storePidUnits(char units)
+static void storePidUnits(char units, bool convert)
 {
+  const char old = pid.getUnits();
+  const int set = pid.getSetPoint();
   pid.setUnits(units);
+  if (units == 'O')
+    storePidMode(); // stay off after a power cut too, as with the Left button
   if (units == 'C' || units == 'F')
+  {
     config_store_byte(pidUnits, units);
+    if (convert && old != units && (old == 'C' || old == 'F'))
+    {
+      const int converted = lround(units == 'C' ? (set - 32) / 1.8f : set * 1.8f + 32);
+      pid.changeSetPointUnits(converted);
+      config_store_word(setPoint, converted);
+    }
+    limitSetPoint();
+  }
   reportPidParams();
 }
 
@@ -625,6 +658,7 @@ static void reportConfig(void)
   reportLidParameters();
   reportLcdParameters();
   reportAlarmLimits();
+  safetyReport();
 #ifdef HEATERMETER_RFM12
   reportRfMap();  
 #endif /* HEATERMETER_RFM12 */
@@ -756,9 +790,10 @@ static void handleCommandUrl(char *URL)
   if (strncmp_P(URL, PSTR("set?sp="), 7) == 0)
   {
     // store the units first, in case of 'O' disabling the PID output
-    storePidUnits(URL[urlLen - 1]);
+    const bool hasValue = *(URL+7) <= '9';
+    storePidUnits(URL[urlLen - 1], !hasValue);
     // prevent sending "C" or "F" which would setpoint(0)
-    if (*(URL+7) <= '9')
+    if (hasValue)
       storeSetPoint(atoi(URL + 7));
   }
   else if (strncmp_P(URL, PSTR("set?lb="), 7) == 0)
@@ -805,6 +840,27 @@ static void handleCommandUrl(char *URL)
     csvParseI(URL + 7, storeFanParams);
     reportFanParams();
   }
+  else if (strncmp_P(URL, PSTR("set?ot="), 7) == 0)
+  {
+    // Highest pit temperature, then minutes at full output without a rise
+    csvParseI(URL + 7, safetyStoreParam);
+    limitSetPoint();
+    safetyReport();
+  }
+  else if (strncmp_P(URL, PSTR("set?tz=1"), 8) == 0)
+  {
+    // Thermocouple zero, with the socket shorted by a wire
+    Debug_begin();
+    print_P(thermocoupleZero() ? PSTR("Thermocouple zero stored") : PSTR("Thermocouple zero failed. Short the socket first"));
+    Debug_end();
+    safetyReport();
+  }
+  else if (strncmp_P(URL, PSTR("set?sf=1"), 8) == 0)
+  {
+    // The same as pressing a button during a warning
+    safetyButton();
+    safetyReport();
+  }
   else if (strncmp_P(URL, PSTR("set?tt="), 7) == 0)
   {
     Menus.displayToast(URL+7);
@@ -824,6 +880,13 @@ static void handleCommandUrl(char *URL)
   else if (strncmp_P(URL, PSTR("ucid"), 4) == 0)
   {
     reportVersion();
+  }
+  else if (strncmp_P(URL, PSTR("freeze"), 6) == 0)
+  {
+    // For testing the watchdogs. This holds up the control task, so the outputs must go off
+    // within half a second and the ESP32 must restart after 5
+    for (;;)
+      ESP.getCycleCount();
   }
   else if (strncmp_P(URL, PSTR("reboot"), 5) == 0)
   {
@@ -881,6 +944,22 @@ static void outputAdcStatus(void)
 #endif
 }
 
+// HMOU,blower set,measured volts,amps,15V supply,rpm
+static void outputOutputStatus(void)
+{
+  print_P(PSTR("HMOU" CSV_DELIMITER));
+  SerialX.print(outputsSetVolts(), 1);
+  Serial_csv();
+  SerialX.print(outputsBlowerVolts(), 1);
+  Serial_csv();
+  SerialX.print(outputsAmps(), 2);
+  Serial_csv();
+  SerialX.print(outputsRailVolts(), 1);
+  Serial_csv();
+  SerialX.print(outputsBlowerRpm(), DEC);
+  Serial_nl();
+}
+
 static void tone_doWork(void)
 {
 #ifdef PIEZO_HZ
@@ -915,12 +994,14 @@ static void checkAlarms(void)
     }
   }
 
-  bool anyRinging = pid.getAlarmId() != ALARM_ID_NONE;
+  const bool warning = safetyIsSounding();
+  bool anyRinging = pid.getAlarmId() != ALARM_ID_NONE || warning;
   ledmanager.publish(LEDSTIMULUS_AlarmAny, anyRinging);
   if (anyRinging)
   {
     toneEnable(true);
-    reportAlarmLimits();
+    if (pid.getAlarmId() != ALARM_ID_NONE)
+      reportAlarmLimits();
     Menus.setState(ST_HOME_ALARM);
   }
   else
@@ -1008,8 +1089,9 @@ static void eepromLoadProbeConfig(unsigned char forceDefault)
     else
       econfig_read_block(&config.probe, p, sizeof(__eeprom_probe));
 
-    if (config.probe.probeType != PROBETYPE_DISABLED)
-      config.probe.probeType = PROBETYPE_INTERNAL; // the only type supported so far
+    if (config.probe.probeType != PROBETYPE_DISABLED
+      && !(config.probe.probeType == PROBETYPE_TC_ANALOG && i == TEMP_PIT))
+      config.probe.probeType = PROBETYPE_INTERNAL;
     bool usable = true;
     for (unsigned char j=0; j<STEINHART_COUNT; ++j)
     {
@@ -1048,7 +1130,9 @@ static void blinkLed(void)
 static void serial_doWork(void)
 {
   unsigned char len = strlen(g_SerialBuff);
-  while (Serial.available())
+  // One command at a time. If the port is busy, the longest answer holds up the control task
+  // for about 0.05 seconds, which the watchdog allows
+  while (Serial.available() && Serial.availableForWrite() > 2048)
   {
     char c = Serial.read();
     // support CR, LF, or CRLF line endings
@@ -1058,7 +1142,8 @@ static void serial_doWork(void)
         handleCommandUrl(&g_SerialBuff[1]);
       else if (len == 1)
         buttonsInject(g_SerialBuff[0]); // l, r, u, d, or L to hold Left
-      len = 0;
+      g_SerialBuff[0] = '\0';
+      return;
     }
     else {
       g_SerialBuff[len++] = c;
@@ -1101,10 +1186,14 @@ static void newTempsAvail(void)
   pid.reportStatus();
   // We want to report the status before the alarm readout so
   // receivers can tell what the value was that caused the alarm
+  safetyReportIfChanged();
   checkAlarms();
 
   if ((pidCycleCount % 0x04) == 1)
+  {
     outputAdcStatus();
+    outputOutputStatus();
+  }
 
   publishLeds();
 
@@ -1122,12 +1211,14 @@ static void ledExecutor(unsigned char led, unsigned char on)
 
 void hmcoreSetup(void)
 {
+  outputsSetup(); // first, so that the blower and servo are off
   halSetup();
   econfig_setup();
   lcd.begin();
   blinkLed();
   
 #ifdef HEATERMETER_SERIAL
+  Serial.setTxBufferSize(4096); // so that reports rarely hold up the control task
   Serial.begin(HEATERMETER_SERIAL);
   // don't use SerialX because we don't want any preamble
   Serial.write('\n');
@@ -1145,6 +1236,9 @@ void hmcoreSetup(void)
 
   eepromLoadConfig(0);
   pid.init();
+  safetySetup();
+  if (pid.getSetPoint() > safetySetPointMax())
+    pid.setSetPoint(safetySetPointMax());
 #ifdef HEATERMETER_RFM12
   checkInitRfManager();
 #endif
@@ -1153,25 +1247,50 @@ void hmcoreSetup(void)
   Menus.setState(ST_BOOT);
 }
 
-void hmcoreLoop(void)
-{ 
-#ifdef HEATERMETER_SERIAL 
+// Set by the control task when a second's work is done, cleared by the menu
+static volatile bool newTemps;
+
+void hmcoreCommands(void)
+{
+  controlLock();
+#ifdef HEATERMETER_SERIAL
   serial_doWork();
 #endif /* HEATERMETER_SERIAL */
-  adcDoWork();
-  buttonsDoWork();
+  controlUnlock();
+}
 
+// Everything the grill depends on. Runs every 5ms, and nothing here may wait.
+void hmcoreControl(void)
+{
+  controlLock();
+  adcDoWork();
 #ifdef HEATERMETER_RFM12
   if (rfmanager.doWork())
     ledmanager.publish(LEDSTIMULUS_RfReceive, LEDACTION_OneShot);
 #endif /* HEATERMETER_RFM12 */
-
   if (pid.doWork())
+    newTemps = true;
+  outputsDoWork();
+  controlUnlock();
+}
+
+// Everything the user sees
+void hmcoreUi(void)
+{
+  controlLock();
+  buttonsDoWork();
+  if (newTemps)
+  {
+    newTemps = false;
     newTempsAvail();
+  }
   Menus.doWork();
   tone_doWork();
   tone4khz_doWork();
   ledmanager.doWork();
+  controlUnlock();
+
+  // These can be slow, and use nothing that the control task does
   lcd.doWork();
   econfig_doWork();
 }

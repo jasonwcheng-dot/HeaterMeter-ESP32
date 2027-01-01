@@ -27,6 +27,24 @@ inline void delay(unsigned long ms) { if (!clockStopped) fakeMillis += ms; }
 inline void delayMicroseconds(unsigned) {}
 void pinMode(int, int);
 int digitalRead(int);
+void digitalWrite(int, int);
+uint32_t analogReadMilliVolts(uint8_t);
+#define FALLING 2
+#define ARDUINO_ISR_ATTR
+#define RTC_NOINIT_ATTR
+void attachInterrupt(uint8_t, void (*)(), int);
+// FreeRTOS, for hal_esp32.cpp. The tests call the control loop themselves.
+typedef void *SemaphoreHandle_t; typedef unsigned TickType_t;
+#define portMAX_DELAY 0
+#define pdPASS 1
+#define pdMS_TO_TICKS(ms) (ms)
+#define configMAX_PRIORITIES 25
+inline SemaphoreHandle_t xSemaphoreCreateMutex() { return nullptr; }
+inline void xSemaphoreTake(SemaphoreHandle_t, int) {}
+inline void xSemaphoreGive(SemaphoreHandle_t) {}
+inline TickType_t xTaskGetTickCount() { return 0; }
+inline void vTaskDelayUntil(TickType_t *, TickType_t) {}
+inline int xTaskCreatePinnedToCore(void (*)(void *), const char *, int, void *, int, void *, int) { return 1; }
 bool ledcAttach(uint8_t, uint32_t, uint8_t);
 bool ledcWrite(uint8_t, uint32_t);
 
@@ -52,11 +70,14 @@ class FakeSerial : public Print {
 public:
   std::string in, out;
   void begin(unsigned long) {}
+  void setTxBufferSize(size_t) {}
   int available() { return in.size(); }
+  int room = 4096; // left in the transmit buffer
+  int availableForWrite() { return room; }
   int read() { int c = (uint8_t)in[0]; in.erase(0, 1); return c; }
   using Print::write;
   size_t write(uint8_t c) override { out += (char)c; return 1; }
 };
 extern FakeSerial Serial;
-struct FakeEsp { void restart() { exit(0); } };
+struct FakeEsp { void restart() { exit(0); } uint32_t getCycleCount() { puts("FROZEN"); exit(1); } };
 extern FakeEsp ESP;

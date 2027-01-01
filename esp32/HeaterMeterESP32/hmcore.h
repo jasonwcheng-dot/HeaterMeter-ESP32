@@ -17,7 +17,9 @@
 // Pins and ADC channels are in hal_esp32.h
 
 void hmcoreSetup(void);
-void hmcoreLoop(void);
+void hmcoreCommands(void);
+void hmcoreControl(void);
+void hmcoreUi(void);
 
 void eepromLoadConfig(unsigned char forceDefault);
 void storePidMode();

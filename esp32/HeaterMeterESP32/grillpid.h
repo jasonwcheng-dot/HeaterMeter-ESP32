@@ -9,7 +9,7 @@
 #define PROBETYPE_DISABLED 0  // do not read
 #define PROBETYPE_INTERNAL 1  // read via analogRead()
 #define PROBETYPE_RF12     2  // RFM12B wireless
-#define PROBETYPE_TC_ANALOG  3  // Analog thermocouple, Stein[3] is mV/C
+#define PROBETYPE_TC_ANALOG  3  // Type K thermocouple, pit only
 
 #define STEINHART_COUNT 4
 
@@ -156,7 +156,6 @@ private:
   unsigned long _lastWorkMillis;
   unsigned char _pidMode;
   int _setPoint;
-  unsigned char _periodCounter;
   // Counters used for "long PWM" mode
   unsigned char _longPwmTmr;
   unsigned int _longPwmRemaining;
@@ -177,10 +176,6 @@ private:
   unsigned char _fanPct;
   // Current servo output (percent)
   unsigned char _servoPct;
-  // Feedback switching mode voltage controller
-  unsigned char _feedvoltLastOutput;
-  // Desired fan target (0-255)
-  unsigned char _lastBlowerOutput;
   // Target servo position (ticks)
   unsigned int _servoTarget;
   unsigned char _servoStepTicks;
@@ -195,10 +190,9 @@ private:
   void commitFanOutput(void);
   void commitServoOutput(void);
   void commitPidOutput(void);
-  void adjustFeedbackVoltage(void);
   void servoRangeChanged(void);
 public:
-  GrillPid(void) : _periodCounter(0x80), _units('F') {};
+  GrillPid(void) : _units('F') {};
   void init(void);
 
   TempProbe *Probes[TEMP_COUNT+1];
@@ -206,6 +200,8 @@ public:
   /* Configuration */
   int getSetPoint(void) const { return _setPoint; }
   void setSetPoint(int value);
+  // The same temperature in other units, so the mode stays as it is
+  void changeSetPointUnits(int value) { _setPoint = value; }
   char getUnits(void) const { return _units; }
   void setUnits(char units);
   // Percentage of setpoint degrees the temperature drops before automatic lidopen mode
@@ -250,7 +246,7 @@ public:
   unsigned int getServoStepNext(unsigned int curr);
   // Active ceil means "servo open the maximum amount at this PID output"
   unsigned char getServoActiveCeil(void) const { return _servoActiveCeil; }
-  void setServoActiveCeil(unsigned char value) { _servoActiveCeil = constrain(value, 0, 100); }
+  void setServoActiveCeil(unsigned char value) { _servoActiveCeil = constrain(value, 1, 100); /* 0 would hold it open */ }
   void setAutoreportInternals(bool v) { _autoreportInternals = v; }
 
   // Collection of PIDFLAG_*

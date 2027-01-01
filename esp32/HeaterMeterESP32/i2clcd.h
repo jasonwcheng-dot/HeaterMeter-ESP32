@@ -29,7 +29,7 @@ public:
 private:
   static const uint8_t COLS = 16, ROWS = 2;
   uint8_t _addr = 0;
-  uint8_t _light = 0x08;
+  uint8_t _light = 0x08, _lightShown = 0xff;
   uint8_t _backlight = 0;
   uint8_t _col = 0, _row = 0;
   bool _blink = false, _blinkShown = false;

@@ -22,9 +22,15 @@ sed -i 's|"strings.h"|"hmstrings.h"|' "$OUT"/original/*.{h,cpp}
 (cd "$OUT/original" && g++ $FLAGS -fsigned-char -DORIGINAL -I. -I"$OLDPWD/fake_avr" -I"$OLDPWD/fake" $SHARED "$OLDPWD/compare.cpp" "$OLDPWD/fake/fake.cpp" -o "$OUT/compare_original") &
 P1=$!
 PORT="-funsigned-char -I$SKETCH -Ifake"
-g++ $FLAGS $PORT $(printf "$SKETCH/%s " $SHARED) $SKETCH/{i2clcd,econfig,tone_4khz}.cpp compare.cpp fake/fake.cpp -o "$OUT/compare_port" &
+g++ $FLAGS $PORT -DHM_ALLOW_INVERT_FAN $(printf "$SKETCH/%s " $SHARED) $SKETCH/{i2clcd,econfig,tone_4khz}.cpp compare.cpp fake/fake.cpp -o "$OUT/compare_port" &
 P2=$!
-g++ $FLAGS $PORT $SKETCH/*.cpp hardware.cpp fake/fake.cpp -o "$OUT/hardware" &
+# unsigned long has 32 bits on the ESP32 but 64 on a PC, which would hide a mistake when the clock
+# goes back to 0. These two use a copy with the ESP32's size.
+mkdir "$OUT/sketch32"
+cp -r $SKETCH/*.{cpp,h} fake hardware.cpp faults.cpp board.h "$OUT/sketch32"
+sed -i 's/unsigned long\b/uint32_t/g; s/\b\([0-9]\+\)UL\b/\1U/g' "$OUT"/sketch32/{*,fake/*}.{cpp,h}
+(cd "$OUT/sketch32" && mkdir o && ls *.cpp fake/fake.cpp | xargs -P 4 -I{} bash -c 'g++ '"$FLAGS"' -funsigned-char -I. -Ifake -c {} -o o/$(basename {}).o'
+  for t in hardware faults; do g++ $FLAGS $(ls o/*.o | grep -v "o/hardware\|o/faults") o/$t.cpp.o -o "$OUT/$t"; done) &
 P3=$!
 wait $P1; wait $P2; wait $P3
 
@@ -44,3 +50,9 @@ timeout 60 "$OUT/hardware" "$OUT/flash" first
 timeout 60 "$OUT/hardware" "$OUT/flash" restart
 timeout 60 "$OUT/hardware" "$OUT/flash" badflash
 timeout 60 "$OUT/hardware" "$OUT/flash2" nohardware
+
+echo "== Blower, servo and safety stops"
+# Tests joined by a comma run in turn on the same simulated flash
+group() { for t in ${1//,/ }; do timeout 120 "$OUT/faults" "$t" "$OUT/flash-$1" || return 1; done; }
+export -f group; export OUT
+"$OUT/faults" list | xargs -P 4 -I{} bash -c 'group {}'

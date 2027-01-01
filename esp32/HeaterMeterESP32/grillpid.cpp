@@ -1,12 +1,14 @@
 // HeaterMeter Copyright 2019 Bryan Mayland <bmayland@capnbry.net>
 // ESP32 port: the AVR timer and ADC interrupts are gone. Probe readings come from
-// adc_ads1115.cpp. Blower and servo positions are calculated but not driven yet.
+// adc_ads1115.cpp. outputs.cpp drives the blower and servo, and safety.cpp can stop them.
 #include <math.h>
 #include <string.h>
 
 #include "hmstrings.h"
 #include "grillpid.h"
-#include "ad8495_lin.h"
+#include "hal_esp32.h"
+#include "outputs.h"
+#include "safety.h"
 
 #define bit_is_set(value, b) ((value) & (1 << (b))) // from avr-libc
 
@@ -19,13 +21,6 @@ extern GrillPid pid;
 #define mappct(o, a, b)  ((((int)b - (int)a) * (int)o / 100) + (int)a)
 
 #define DIFFMAX(x,y,d) ((x - y + d) <= (d*2U))
-
-// Every blower write goes through here. This version has no blower output:
-// the value is only shown on the screen and serial port.
-static void blowerWrite(unsigned char value)
-{
-  (void)value;
-}
 
 static void calcExpMovingAverage(const float smooth, float *currAverage, float newValue)
 {
@@ -115,33 +110,12 @@ void TempProbe::calcTemp(unsigned int adcval)
 
   if (_probeType == PROBETYPE_TC_ANALOG)
   {
-    float mvScale = Steinhart[3];
-    // Commented out because there's no "divide by zero" exception so
-    // just allow undefined results to save prog space
-    //if (mvScale == 0.0f)
-    //  mvScale = 1.0f;
-    // If scale is <100 it is assumed to be mV/C with a 3.3V reference
-    if (mvScale < 100.0f)
-      mvScale = 3300.0f / mvScale;
-#if defined(GRILLPID_DYNAMIC_RANGE)
-    if (analogIsBandgapReference(_pin))
-    {
-      analogSetBandgapReference(_pin, adcval < (1000U * powBits));
-      mvScale /= 1023.0f / adcState.bandgapAdc;
-      // If ADC is within ADCRange of MAX, this is usually an unplug of the probe.
-      // Range is in 8 bit units, so it needs *4 to be brought back to 10bit
-      if (adcval + (4U * powBits * (unsigned int)analogReadRange(_pin)) > (1022U * powBits))
-      {
-        _tempStatus = TSTATUS_NONE;
-        return;
-      }
-    }
+    // Read by the converter directly, so adcval and the coefficients aren't used
+    float T;
+    if (thermocoupleRead(&T))
+      setTemperatureC(T);
     else
-      analogSetBandgapReference(_pin, adcval < (300U * powBits));
-#endif
-    setTemperatureC(
-      tcNonlinearCompensate(adcval / ADCmax * mvScale)
-    );
+      _tempStatus = TSTATUS_NONE;
     return;
   }
 
@@ -235,14 +209,9 @@ void GrillPid::init(void)
 
 void __attribute__ ((noinline)) GrillPid::updateControlProbe(void)
 {
-  // Set control to the first non-Disabled probe. If all probes are disabled, return TEMP_PIT
+  // The v4.3 uses the first probe that isn't disabled. Here the pit probe always controls:
+  // without it the blower must stop, not chase the temperature of the food
   Probes[TEMP_CTRL] = Probes[TEMP_PIT];
-  for (uint8_t i=0; i<TEMP_COUNT; ++i)
-    if (Probes[i]->getProbeType() != PROBETYPE_DISABLED)
-    {
-      Probes[TEMP_CTRL] = Probes[i];
-      break;
-    }
 }
 
 void GrillPid::setProbeType(unsigned char idx, unsigned char probeType)
@@ -253,6 +222,10 @@ void GrillPid::setProbeType(unsigned char idx, unsigned char probeType)
 
 void GrillPid::setOutputFlags(unsigned char value)
 {
+#ifndef HM_ALLOW_INVERT_FAN
+  // For an external inverter on the v4.3. Here it would only run the blower when it should be off
+  value &= ~(1 << PIDFLAG_INVERT_FAN);
+#endif
   _outputFlags = value;
 }
 
@@ -292,6 +265,10 @@ inline void GrillPid::calcPidOutput(void)
 
   // If the pit probe is registering 0 degrees, don't jack the fan up to MAX
   if (!Probes[TEMP_CTRL]->hasTemperature())
+    return;
+
+  // Not while a safety stop is active either, and don't build up the I term during one
+  if (safetyBlocksOutput())
     return;
 
   // If we're in lid open mode, fan should be off
@@ -338,43 +315,6 @@ inline void GrillPid::calcPidOutput(void)
   _pidOutput = constrain(control, 0.0f, 100.0f);
 }
 
-void GrillPid::adjustFeedbackVoltage(void)
-{
-  if (_lastBlowerOutput != 0 && bit_is_set(_outputFlags, PIDFLAG_FAN_FEEDVOLT))
-  {
-    // _lastBlowerOutput is the voltage we want on the feedback pin
-    // adjust _feedvoltLastOutput until the ffeedback == _lastBlowerOutput
-    unsigned char ffeedback = analogReadOver(APIN_FFEEDBACK, 8);
-    int error = ((int)_lastBlowerOutput - (int)ffeedback);
-    int newOutput = (int)_feedvoltLastOutput + (error / 2);
-    _feedvoltLastOutput = constrain(newOutput, 1, 255);
-
-#if defined(GRILLPID_FEEDVOLT_DEBUG)
-    SerialX.print("HMLG,");
-    SerialX.print("SMPS: ffeed="); SerialX.print(ffeedback, DEC);
-    SerialX.print(" out="); SerialX.print(newOutput, DEC);
-    SerialX.print(" fdesired="); SerialX.print(_lastBlowerOutput, DEC);
-    Serial_nl();
-#endif
-  }
-  else
-    _feedvoltLastOutput = _lastBlowerOutput;
-
-  blowerWrite(_feedvoltLastOutput);
-}
-
-inline unsigned char FeedvoltToAdc(float v)
-{
-  // Calculates what an 8 bit ADC value would be for the given voltage
-  const unsigned long R1 = 22000;
-  const unsigned long R2 = 68000;
-  // Scale the voltage by the voltage divder
-  // v * R1 / (R1 + R2) = pV
-  // Scale to ADC assuming 3.3V reference
-  // (pV / 3.3) * 256 = ADC
-  return ((v * R1 * 256) / ((R1 + R2) * 3.3f));
-}
-
 inline void GrillPid::commitFanOutput(void)
 {
   unsigned char newFanSpeed;
@@ -412,34 +352,12 @@ inline void GrillPid::commitFanOutput(void)
       _longPwmTmr = 0;
   }  /* long PWM */
 
+  // The voltage, its control and the starting boost are in outputs.cpp
+  blowerRequest(newFanSpeed);
+
   if (bit_is_set(_outputFlags, PIDFLAG_INVERT_FAN))
     newFanSpeed = _fanMaxSpeed - newFanSpeed;
-
-  // 0 is always 0
   _fanPct = newFanSpeed;
-  if (_fanPct == 0)
-    _lastBlowerOutput = 0;
-  else
-  {
-    bool needBoost = _lastBlowerOutput == 0;
-    if (bit_is_set(_outputFlags, PIDFLAG_FAN_FEEDVOLT))
-      _lastBlowerOutput = mappct(_fanPct, FeedvoltToAdc(5.0f), FeedvoltToAdc(12.1f));
-    else
-      _lastBlowerOutput = mappct(_fanPct, 0, 255);
-#if (TEMP_OUTADJUST_CNT > 0)
-    // If going from 0% to non-0%, turn the blower fully on for one period
-    // to get it moving (boost mode)
-    if (needBoost)
-    {
-      blowerWrite(255);
-      // give the FFEEDBACK control a high starting point so when it reads
-      // for the first time and sees full voltage it doesn't turn off
-      _feedvoltLastOutput = 128;
-      return;
-    }
-#endif
-  }
-  adjustFeedbackVoltage();
 }
 
 unsigned int GrillPid::getServoStepNext(unsigned int curr)
@@ -506,9 +424,14 @@ inline void GrillPid::commitServoOutput(void)
 
 inline void GrillPid::commitPidOutput(void)
 {
+  // A safety stop overrides manual mode too, but keeps its setting for afterwards
+  const unsigned char wanted = _pidOutput;
+  if (safetyBlocksOutput())
+    _pidOutput = 0;
   calcExpMovingAverage(PIDOUTPUT_AVG_SMOOTH, &PidOutputAvg, _pidOutput);
   commitFanOutput();
   commitServoOutput();
+  _pidOutput = wanted;
 }
 
 boolean GrillPid::isAnyFoodProbeActive(void) const
@@ -609,23 +532,13 @@ boolean GrillPid::doWork(void)
   unsigned int elapsed = millis() - _lastWorkMillis;
   if (_longPwmRemaining && elapsed > _longPwmRemaining)
   {
-    blowerWrite(bit_is_set(_outputFlags, PIDFLAG_INVERT_FAN) ? _fanMaxSpeed : 0);
+    blowerRequest(0);
     _longPwmRemaining = 0;
-    _lastBlowerOutput = 0;
   }
-
-#if (TEMP_OUTADJUST_CNT > 0)
-  if (elapsed > (_periodCounter * (TEMP_MEASURE_PERIOD / TEMP_OUTADJUST_CNT)))
-  {
-    ++_periodCounter;
-    adjustFeedbackVoltage();
-  }
-#endif
 
   if (elapsed < TEMP_MEASURE_PERIOD)
     return false;
 
-  _periodCounter = 1;
   _lastWorkMillis = millis();
 
 #if defined(GRILLPID_CALC_TEMP) 
@@ -643,6 +556,8 @@ boolean GrillPid::doWork(void)
     else if(Probes[i]->Alarms.Ringing[ALARM_IDX_HIGH])
       _alarmId = MAKE_ALARM_ID(i, ALARM_IDX_HIGH);
   }
+
+  safetyDoWork();
 
   if (_pidMode <= PIDMODE_AUTO_LAST)
   {
