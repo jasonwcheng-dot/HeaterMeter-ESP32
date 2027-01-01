@@ -6,6 +6,8 @@
 #include <stdarg.h>
 #include "hmcore.h"
 #include "hmmenus.h"
+#include "lidtrack.h"
+#include "notify.h"
 #include "safety.h"
 #include "units.h"
 #include "web.h"
@@ -24,6 +26,7 @@ static struct Settings
   char apiKey[33];
   uint8_t ramp;
   uint8_t rampWatch;     // a bit for each food probe, 1 to 3
+  uint8_t lidTrack;      // 1 is on. Was unused before, so it can hold anything else
   int16_t rampTrigger;
   int16_t rampTarget;
   int16_t rampStart;     // set temperature before the ramp, 0 when it hasn't started
@@ -110,13 +113,7 @@ static SemaphoreHandle_t jobDone;
 static void (*volatile job)(void *);
 static void *volatile jobArg;
 
-static void (*onLoop)(void);
 static bool holdRows;
-
-void webOnLoop(void (*f)(void))
-{
-  onLoop = f;
-}
 
 bool webRun(void (*f)(void *), void *arg)
 {
@@ -233,6 +230,7 @@ static void newApiKey(void)
 void webSetup(void)
 {
   jobDone = xSemaphoreCreateBinary();
+  notifySetup();
   prefs.begin("web", false);
   if (prefs.getBytesLength("settings") == sizeof(settings))
     prefs.getBytes("settings", &settings, sizeof(settings));
@@ -390,6 +388,9 @@ static bool setItem(const char *key, const char *value, bool apply)
       return true;
     }
 
+  if (notifyMaxLength(key) != 0)
+    return notifySet(key, value, apply);
+
   const size_t n = strlen(key);
   const char last = n != 0 ? key[n - 1] : '\0';
   const unsigned char probe = last - '0';
@@ -425,10 +426,13 @@ static bool setItem(const char *key, const char *value, bool apply)
   }
   else if (strcmp(key, "lm_lid_method") == 0)
   {
-    if (strcmp(value, "0") != 0 && strcmp(value, "1") != 0)
+    // None, the original threshold, or LidTrack
+    if (strlen(value) != 1 || value[0] < '0' || value[0] > '2')
       return false;
-    if (apply && (value[0] == '0' || pid.LidOpenOffset == 0))
-      groupItem("ld", 0, value[0] == '0' ? "0" : "6");
+    if (apply)
+      settings.lidTrack = value[0] == '2';
+    if (apply && (value[0] != '1' || pid.LidOpenOffset == 0))
+      groupItem("ld", 0, value[0] != '1' ? "0" : "6");
   }
   else if (strcmp(key, "silence") == 0)
   {
@@ -579,6 +583,8 @@ static bool setOriginal(const char *key, const char *value, bool apply)
     return false;
   if (strspn(value, "0123456789.,-+eE") != strlen(value) && strcmp(key, "apikey") != 0)
     return false;
+  if (apply && strcmp(key, "lm_lidtrack_enabled") == 0)
+    settings.lidTrack = atoi(value) != 0;
   if (apply && startsWith(key, "pc"))
     command("set?%s=%s", key, value);
   else if (apply && strlen(key) == 2)
@@ -588,7 +594,7 @@ static bool setOriginal(const char *key, const char *value, bool apply)
 
 bool webSet(char *query, bool original)
 {
-  struct { char *key; char *value; } items[80];
+  struct { char *key; char *value; } items[120];
   unsigned char count = 0;
   for (char *rest = query; *rest; )
   {
@@ -605,7 +611,7 @@ bool webSet(char *query, bool original)
       if (strcmp(items[i].key, item) == 0) // each one is echoed on the serial port, so no repeats
         return false;
     // A longer value would be cut off. Decoding never makes it longer, so it can stay in place.
-    if (!webDecode(value, length, value, min(length + 1, (size_t)151)) || !(original ? setOriginal(item, value, false) : setItem(item, value, false)))
+    if (!webDecode(value, length, value, min(length + 1, max((size_t)151, notifyMaxLength(item) + 1))) || !(original ? setOriginal(item, value, false) : setItem(item, value, false)))
       return false;
     items[count].key = item;
     items[count++].value = value;
@@ -696,7 +702,7 @@ void webConfig(WebText &out)
   const unsigned char flags = pid.getOutputFlags();
   out.add(",\"oflag0\":%d,\"oflag1\":%d,\"oflag4\":%d,\"oflag5\":%d", flags & 1, flags >> 1 & 1, flags & 0x10, flags & 0x60);
   out.add(",\"lb\":%d,\"lbn\":%d,\"lm_lid_method\":%d,\"lo\":%d,\"ld\":%u", lcd.getBacklight(), Menus.getHomeDisplayMode(),
-    pid.LidOpenOffset != 0, pid.LidOpenOffset != 0 ? pid.LidOpenOffset : 6, pid.getLidOpenDuration());
+    settings.lidTrack == 1 ? 2 : pid.LidOpenOffset != 0, pid.LidOpenOffset != 0 ? pid.LidOpenOffset : 6, pid.getLidOpenDuration());
   for (unsigned char i = 0; i < 3; ++i)
     out.add(",\"le%d\":%d,\"lei%d\":%d", i, hmcoreLedConf(i) & 0x7f, i, hmcoreLedConf(i) >> 7);
   out.add(",\"otl\":%d,\"otm\":%d,\"apikey\":", safetyPitLimit(), safetyResponseMinutes());
@@ -726,7 +732,9 @@ void webConfig(WebText &out)
       out.add(any ? ",%d" : "%d", i);
       any = true;
     }
-  out.add("]}");
+  out.add("]");
+  notifyConfig(out);
+  out.add("}");
 }
 
 // ---------- once a second
@@ -795,6 +803,16 @@ static void rampDoWork(void)
     endRamp();
 }
 
+static void lidTrackDoWork(void)
+{
+  const TempProbe &pit = *pid.Probes[TEMP_CTRL];
+  const LidTrackAdvice a = lidTrack(uptime, pid.isDisabled() || !pit.hasTemperature() || !isTemperature(),
+    pid.isManualOutputMode(), pid.getSetPoint(), pit.hasTemperature() ? pit.Temperature : 0, pid.isLidOpen(), isCelsius());
+  // It follows the pit all the time, so that it's ready when it's chosen
+  if (settings.lidTrack == 1 && a != LID_KEEP)
+    groupItem("ld", 2, a == LID_OPENED ? "1" : "0");
+}
+
 // What to do when an alarm starts to ring
 static void alarmsDoWork(void)
 {
@@ -807,6 +825,7 @@ static void alarmsDoWork(void)
     if (!started)
       continue;
     const int limit = a.getThreshold(id % 2);
+    notifyAlarm(id, limit);
     if (settings.alarmSet[id][0] != '\0')
       setSetPoint(settings.alarmSet[id]);
     char value[12];
@@ -838,12 +857,11 @@ void webDoWork(void)
       settingsChanged = true;
     }
     alarmsDoWork();
+    lidTrackDoWork();
     rampDoWork();
     if (uptime % WEB_ROW_SECS == 0)
       logRow();
   }
-  if (onLoop != NULL)
-    onLoop();
   // Settings are echoed on the serial port, so wait until they fit
   if (job != NULL && Serial.availableForWrite() > 6144)
   {
@@ -853,6 +871,7 @@ void webDoWork(void)
   }
   controlUnlock();
 
+  notifySave();
   // Only this task changes the settings, so the slow part needs no lock
   if (settingsChanged)
   {

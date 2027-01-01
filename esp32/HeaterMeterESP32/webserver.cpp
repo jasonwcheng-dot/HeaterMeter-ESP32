@@ -12,6 +12,7 @@
 #include <lwip/sockets.h>
 #include <mbedtls/pkcs5.h>
 #include "hmcore.h"
+#include "notify.h"
 #include "safety.h"
 #include "web.h"
 #include "webpages.h"
@@ -26,6 +27,9 @@
 #define ARCHIVE_MAGIC    0x484d4131
 #define ARCHIVE_COPY     64   // rows at a time
 #define UPDATE_GOOD_SECS 30   // of running before a new version is kept
+#define BACKUP_SECS      300  // between copies of the log while there is a pit temperature
+#define BACKUP_IDLE_SECS 3600
+#define CLOCK_WAIT_SECS  60   // to hear the time before the log's copy is put back
 
 #ifndef ARCHIVE_DIR
 #define ARCHIVE_DIR "/littlefs"
@@ -42,9 +46,12 @@ static char sessions[SESSIONS][33];
 static unsigned char nextSession;
 // Wrong passwords for each address, so that one device can't lock out the others
 static struct { uint32_t address; unsigned char count; unsigned long at; } wrong[8];
-static char body[2048];
-static char reply[6144];
+static char body[4096];
+static char reply[8192];
 static bool storage;
+
+#define BACKUP_PATH ARCHIVE_DIR "/log"
+static bool backupUsed; // the copy from before the restart was put back, or isn't wanted
 
 static uint8_t partBuffer[2048];
 
@@ -116,13 +123,30 @@ static bool isSetupClient(httpd_req_t *req)
   return wifiIsSetupClient(clientAddress(req));
 }
 
-// On the setup network, and on the page at the board's number. Another site's name could be made to
-// point here, but not a number.
-static bool isSetupPage(httpd_req_t *req)
+// The browser was sent to the board's number
+static bool isNumberPage(httpd_req_t *req)
 {
   char host[24];
-  return isSetupClient(req) && httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host)) == ESP_OK
+  return httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host)) == ESP_OK
     && host[0] != '\0' && strspn(host, "0123456789.:") == strlen(host);
+}
+
+// The browser was sent to the board's number, or to a name that only exists in a home network.
+// Another site could make its own name point here, and its page would then count as ours.
+static bool isHomePage(httpd_req_t *req)
+{
+  static const char *const ENDS[] = { "", ".local", ".lan", ".home", ".home.arpa", ".localdomain", ".internal", ".fritz.box" };
+  const size_t n = strlen(WIFI_HOSTNAME);
+  char host[40];
+  if (isNumberPage(req))
+    return true;
+  if (httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host)) != ESP_OK || strncasecmp(host, WIFI_HOSTNAME, n) != 0)
+    return false;
+  host[strcspn(host, ":")] = '\0';
+  for (const char *end : ENDS)
+    if (strcasecmp(host + n, end) == 0)
+      return true;
+  return false;
 }
 
 static bool sameText(const char *a, const char *b, size_t n)
@@ -145,6 +169,24 @@ static int session(httpd_req_t *req)
         if (sessions[i][0] != '\0' && sameText(p + 3, sessions[i], 32))
           return i;
   return -1;
+}
+
+// Until the owner sets a password, everyone in the network may change everything, as on the v4.3
+static bool mayChange(httpd_req_t *req)
+{
+  return havePassword ? session(req) >= 0 : isHomePage(req);
+}
+
+// Someone who opened the setup network from the HeaterMeter's own menu, perhaps after losing the password
+static bool isOwnerSetup(httpd_req_t *req)
+{
+  return wifiSetupFromMenu() && isSetupClient(req) && isNumberPage(req);
+}
+
+static esp_err_t sendRefused(httpd_req_t *req)
+{
+  return havePassword ? send(req, "401 Unauthorized", "Log in first")
+    : send(req, "403 Forbidden", "Open http://" WIFI_HOSTNAME ".local instead, or set a password there first");
 }
 
 // Other web sites can make a browser send a POST, but not with this header
@@ -187,8 +229,8 @@ static bool accept(httpd_req_t *req, bool setupToo = false)
   const bool whole = readBody(req);
   if (!isOwnPage(req))
     send(req, "403 Forbidden", "Use the HeaterMeter's own page");
-  else if (session(req) < 0 && !(setupToo && isSetupPage(req)))
-    send(req, "401 Unauthorized", "Log in first");
+  else if (!mayChange(req) && !(setupToo && isOwnerSetup(req)))
+    sendRefused(req);
   else if (!whole)
     send(req, "400 Bad Request", "Not understood");
   else
@@ -248,7 +290,7 @@ static esp_err_t postLogin(httpd_req_t *req)
   if (!readBody(req) || !isOwnPage(req) || !parameter(body, "password", text, sizeof(text)))
     return send(req, "400 Bad Request", "Not understood");
   if (!havePassword)
-    return send(req, "403 Forbidden", "There is no password yet. Choose Set up Wi-Fi on the HeaterMeter's screen");
+    return send(req, "403 Forbidden", "There is no password");
   auto &w = wrong[wrongSlot(clientAddress(req))];
   if (w.count >= WRONG_MAX && millis() - w.at < WRONG_WAIT_MS)
     return send(req, "429 Too Many Requests", "Too many wrong passwords. Wait half a minute");
@@ -276,7 +318,16 @@ static esp_err_t postPassword(httpd_req_t *req)
   char text[65];
   if (!accept(req, true))
     return ESP_OK;
-  if (!parameter(body, "password", text, sizeof(text)) || strlen(text) < PASSWORD_MIN)
+  const bool given = parameter(body, "password", text, sizeof(text));
+  if (given && text[0] == '\0') // none any more
+  {
+    if (prefs.isKey("password") && !prefs.remove("password"))
+      return send(req, "500 Internal Server Error", "The password could not be removed");
+    havePassword = false;
+    memset(sessions, 0, sizeof(sessions));
+    return sendOk(req);
+  }
+  if (!given || strlen(text) < PASSWORD_MIN)
     return send(req, "400 Bad Request", "The password needs 8 to 64 characters");
   storePassword(text);
   return startSession(req);
@@ -313,7 +364,7 @@ static esp_err_t sendToSetup(httpd_req_t *req)
 
 static esp_err_t getHome(httpd_req_t *req)
 {
-  return isSetupClient(req) ? sendToSetup(req) : sendPage(req, PAGE_INDEX, sizeof(PAGE_INDEX), PAGE_INDEX_TAG);
+  return isSetupClient(req) && !isNumberPage(req) ? sendToSetup(req) : sendPage(req, PAGE_INDEX, sizeof(PAGE_INDEX), PAGE_INDEX_TAG);
 }
 
 static esp_err_t getSetup(httpd_req_t *req)
@@ -336,17 +387,21 @@ static esp_err_t getStatus(httpd_req_t *req)
   if (job.out.ok)
   {
     --job.out.len; // the closing brace
-    job.out.add(",\"admin\":%s,\"wifi\":", session(req) >= 0 ? "true" : "false");
-    wifiReport(job.out);
-    job.out.add(",\"pw\":%s}", havePassword ? "true" : "false");
+    job.out.add(",\"admin\":%s,\"wifi\":", mayChange(req) ? "true" : "false");
+    // The network's name and address are not for other web sites
+    if (isHomePage(req) || session(req) >= 0)
+      wifiReport(job.out);
+    else
+      job.out.add("null");
+    job.out.add(",\"pw\":%s,\"log\":%d}", havePassword ? "true" : "false", backupUsed);
   }
   return sendJson(req, job.out);
 }
 
 static esp_err_t getConfig(httpd_req_t *req)
 {
-  if (session(req) < 0)
-    return send(req, "401 Unauthorized", "Log in first");
+  if (!mayChange(req))
+    return sendRefused(req);
   WebText out(reply, sizeof(reply));
   if (!webRun([](void *arg) { webConfig(*(WebText *)arg); }, &out))
     return sendBusy(req);
@@ -370,7 +425,8 @@ static esp_err_t postSet(httpd_req_t *req)
   return job.ok ? sendOk(req) : send(req, "400 Bad Request", "Not understood. Nothing was changed");
 }
 
-// A link with settings, as on the v4.3. Needs a login or apikey=.
+// A link with settings, as on the v4.3. Needs a login or apikey=, also without a password, because any
+// web site can make a browser open a link.
 static esp_err_t getSet(httpd_req_t *req)
 {
   struct Job { SetJob set; char key[40]; bool needKey; bool allowed; } job = {};
@@ -379,7 +435,8 @@ static esp_err_t getSet(httpd_req_t *req)
     return send(req, "400 Bad Request", "Not understood");
   job.needKey = session(req) < 0;
   if (job.needKey && !parameter(query + 1, "apikey", job.key, sizeof(job.key)))
-    return send(req, "401 Unauthorized", "Log in to the HeaterMeter's page first, or add apikey=");
+    return send(req, "401 Unauthorized", havePassword ? "Log in to the HeaterMeter's page first, or add apikey="
+      : "Add apikey= and the API key from the Configuration page");
   job.set = { strcpy(body, query + 1), true, false };
   if (!webRun([](void *arg) {
       Job &j = *(Job *)arg;
@@ -393,11 +450,41 @@ static esp_err_t getSet(httpd_req_t *req)
   return job.set.ok ? sendOk(req) : send(req, "400 Bad Request", "Not understood. Nothing was changed");
 }
 
+// Sends the messages of an alarm as if it rang now
+static esp_err_t postAlarmTest(httpd_req_t *req)
+{
+  struct Job { unsigned int id; bool sent; } job = { TEMP_COUNT * 2, false };
+  char id[4];
+  if (!accept(req))
+    return ESP_OK;
+  if (parameter(body, "id", id, sizeof(id)) && isdigit((unsigned char)id[0]))
+    job.id = atoi(id);
+  if (job.id >= TEMP_COUNT * 2)
+    return send(req, "400 Bad Request", "Not understood");
+  if (!webRun([](void *arg) { Job &j = *(Job *)arg; j.sent = notifyTest(j.id); }, &job))
+    return sendBusy(req);
+  return job.sent ? sendOk(req) : send(req, "400 Bad Request", "No message is switched on for this alarm");
+}
+
+static esp_err_t getAlerts(httpd_req_t *req)
+{
+  if (!mayChange(req))
+    return sendRefused(req);
+  WebText out(reply, sizeof(reply));
+  controlLock();
+  notifyReport(out);
+  controlUnlock();
+  return sendJson(req, out);
+}
+
+static void backupLog(void *);
+
 static esp_err_t postReboot(httpd_req_t *req)
 {
   if (!accept(req))
     return ESP_OK;
   sendOk(req);
+  backupLog(NULL);
   delay(500); // for the answer to leave
   webRun([](void *) { char command[24] = "reboot"; hmcoreCommand(command); }, NULL);
   return ESP_OK;
@@ -473,6 +560,8 @@ static esp_err_t postHistoryReset(httpd_req_t *req)
 {
   if (!accept(req))
     return ESP_OK;
+  backupUsed = true;
+  remove(BACKUP_PATH);
   controlLock();
   webRowsClear();
   controlUnlock();
@@ -496,10 +585,8 @@ static void archivePath(char *path, size_t size, unsigned int id)
   snprintf(path, size, ARCHIVE_DIR "/%u", id);
 }
 
-static FILE *openArchive(unsigned int id, const char *mode, ArchiveHeader *h)
+static FILE *openLog(const char *path, const char *mode, ArchiveHeader *h)
 {
-  char path[64];
-  archivePath(path, sizeof(path), id);
   FILE *f = storage ? fopen(path, mode) : NULL;
   if (f != NULL && (fread(h, sizeof(*h), 1, f) != 1 || h->magic != ARCHIVE_MAGIC || h->count > WEB_ROWS))
   {
@@ -509,6 +596,13 @@ static FILE *openArchive(unsigned int id, const char *mode, ArchiveHeader *h)
   if (f != NULL)
     h->name[sizeof(h->name) - 1] = '\0';
   return f;
+}
+
+static FILE *openArchive(unsigned int id, const char *mode, ArchiveHeader *h)
+{
+  char path[64];
+  archivePath(path, sizeof(path), id);
+  return openLog(path, mode, h);
 }
 
 // Calls f for each saved log until it returns false
@@ -597,16 +691,13 @@ static void flashPause(void)
   delay(60);
 }
 
-static const char *stash(const char *name, int64_t now)
+// Writes the log of the cook that is running to a file
+static const char *writeLog(const char *path, const char *name, int64_t now)
 {
   ArchiveHeader h = {};
   uint32_t n, end;
-  unsigned int id = 1;
-  char path[64];
   if (!storage)
     return "The storage isn't working";
-  eachArchive([&](unsigned int used) { id = max(id, used + 1); return true; });
-  archivePath(path, sizeof(path), id);
   h.magic = ARCHIVE_MAGIC;
   h.saved = now;
   strcpy(h.name, name);
@@ -642,12 +733,96 @@ static const char *stash(const char *name, int64_t now)
   return ok ? NULL : "The storage is full. Delete an old log first";
 }
 
+static const char *stash(const char *name, int64_t now)
+{
+  unsigned int id = 1;
+  char path[64];
+  eachArchive([&](unsigned int used) { id = max(id, used + 1); return true; });
+  archivePath(path, sizeof(path), id);
+  return writeLog(path, name, now);
+}
+
+// ---------- a copy of the log, which brings the graph back after a power cut, like LinkMeter's
+
+static int64_t clockNow(void)
+{
+  const int64_t now = time(NULL);
+  return now > CLOCK_IS_SET ? now : 0;
+}
+
+static void backupLog(void *)
+{
+  static const char NEW_PATH[] = BACKUP_PATH ".new";
+  // The old copy stays until the new one is complete
+  if (backupUsed && writeLog(NEW_PATH, "", clockNow()) == NULL)
+    rename(NEW_PATH, BACKUP_PATH);
+}
+
+static void restoreLog(void *)
+{
+  ArchiveHeader h;
+  WebRow row, fresh[8];
+  if (backupUsed)
+    return;
+  backupUsed = true;
+  FILE *f = openLog(BACKUP_PATH, "rb", &h);
+  if (f == NULL)
+    return;
+  const int64_t now = clockNow();
+  controlLock();
+  // The rows since the restart go after the old ones
+  const uint32_t count = min(webRowEnd() - webRowFirst(), (uint32_t)(sizeof(fresh) / sizeof(fresh[0])));
+  for (uint32_t i = 0; i < count; ++i)
+    fresh[i] = webRow(webRowEnd() - count + i);
+  webRowsHold(true);
+  webRowsClear();
+  // Without the time there is no knowing how long the power was off
+  const int32_t gap = now != 0 && h.saved != 0 ? constrain(now - h.saved, webUptime(), 86400) : webUptime();
+  const int32_t shift = webUptime() - h.uptime - gap;
+  const int32_t oldest = webUptime() - 86400;
+  controlUnlock();
+  while (h.count-- != 0 && fread(&row, sizeof(row), 1, f) == 1)
+  {
+    row.time += shift;
+    if (row.time < oldest)
+      continue;
+    controlLock();
+    webRowAdd(row);
+    controlUnlock();
+  }
+  controlLock();
+  for (uint32_t i = 0; i < count; ++i)
+    webRowAdd(fresh[i]);
+  webRowsHold(false);
+  controlUnlock();
+  fclose(f);
+}
+
+static void backupDoWork(void)
+{
+  static bool asked;
+  static int32_t last;
+  const int32_t now = webUptime();
+  if (server == NULL)
+    return;
+  if (!asked && (clockNow() != 0 || now >= CLOCK_WAIT_SECS))
+    asked = httpd_queue_work(server, restoreLog, NULL) == ESP_OK;
+  if (!asked || now - last < BACKUP_SECS)
+    return;
+  controlLock();
+  const bool pit = pid.Probes[TEMP_CTRL]->hasTemperature();
+  controlUnlock();
+  if ((pit || now - last >= BACKUP_IDLE_SECS) && httpd_queue_work(server, backupLog, NULL) == ESP_OK)
+    last = now;
+}
+
 static const char *activate(unsigned int id, int64_t now)
 {
   ArchiveHeader h;
   FILE *f = openArchive(id, "rb", &h);
   if (f == NULL)
     return "That log isn't here any more";
+  backupUsed = true;
   controlLock();
   webRowsHold(true);
   webRowsClear();
@@ -713,8 +888,8 @@ static esp_err_t postArchive(httpd_req_t *req)
 
 static esp_err_t getScan(httpd_req_t *req)
 {
-  if (session(req) < 0 && !isSetupPage(req))
-    return send(req, "401 Unauthorized", "Log in first");
+  if (!mayChange(req) && !isOwnerSetup(req))
+    return sendRefused(req);
   WebText out(reply, sizeof(reply));
   return wifiScan(out) ? sendJson(req, out) : send(req, "202 Accepted", "");
 }
@@ -725,8 +900,6 @@ static esp_err_t postWifi(httpd_req_t *req)
   WifiNetwork n = {};
   if (!accept(req, true))
     return ESP_OK;
-  if (!havePassword)
-    return send(req, "400 Bad Request", "Choose a password for the HeaterMeter first");
   parameter(body, "mode", number, sizeof(number));
   n.mode = atoi(number);
   number[0] = '\0';
@@ -763,9 +936,9 @@ static esp_err_t updateFailed(httpd_req_t *req, const char *why)
 
 static esp_err_t postUpdate(httpd_req_t *req)
 {
-  if (!isOwnPage(req) || session(req) < 0)
+  if (!isOwnPage(req) || !mayChange(req))
   {
-    send(req, "401 Unauthorized", "Log in first");
+    sendRefused(req);
     return ESP_FAIL;
   }
   bool idle = false;
@@ -826,6 +999,7 @@ static esp_err_t postUpdate(httpd_req_t *req)
   if (esp_ota_end(ota) != ESP_OK || esp_ota_set_boot_partition(part) != ESP_OK)
     return updateFailed(req, "The file is damaged. The old version is still in use");
   sendOk(req);
+  backupLog(NULL);
   delay(500);
   webRun([](void *) { char command[24] = "reboot"; hmcoreCommand(command); }, NULL);
   return ESP_OK;
@@ -864,7 +1038,7 @@ void webServerStart(void)
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.core_id = 0; // the blower control has the other one
   config.stack_size = 8192;
-  config.max_uri_handlers = 20;
+  config.max_uri_handlers = 24;
   config.max_open_sockets = 7;
   config.lru_purge_enable = true;
   config.max_uri_len = 512; // the most that the ESP32's library was built for
@@ -878,6 +1052,7 @@ void webServerStart(void)
     { "/login", HTTP_POST, postLogin }, { "/logout", HTTP_POST, postLogout }, { "/password", HTTP_POST, postPassword },
     { "/set", HTTP_POST, postSet }, { "/history/reset", HTTP_POST, postHistoryReset }, { "/archive", HTTP_POST, postArchive },
     { "/wifi", HTTP_POST, postWifi }, { "/update", HTTP_POST, postUpdate }, { "/reboot", HTTP_POST, postReboot },
+    { "/alarm/test", HTTP_POST, postAlarmTest }, { "/alerts", HTTP_GET, getAlerts },
   };
   for (const auto &r : ROUTES)
   {
@@ -890,4 +1065,5 @@ void webServerStart(void)
 void webServerDoWork(void)
 {
   keepUpdate();
+  backupDoWork();
 }

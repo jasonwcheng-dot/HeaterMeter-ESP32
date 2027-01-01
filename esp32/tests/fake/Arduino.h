@@ -24,8 +24,9 @@ typedef bool boolean;
 #define bit(b) (1UL << (b))
 #define constrain(v, lo, hi) ((v) < (lo) ? (lo) : ((v) > (hi) ? (hi) : (v)))
 extern unsigned long fakeMillis;
-inline unsigned long millis() { return fakeMillis; }
+extern thread_local bool clockTicks; inline unsigned long millis() { if (clockTicks) ++fakeMillis; return fakeMillis; } // clockTicks: time goes by while the program runs
 extern bool clockStopped; // startup delays differ between the two builds, so compare.cpp stops the clock
+inline void configTime(long, int, const char *) {}
 extern thread_local bool webThread; void realDelay(unsigned long ms);
 inline void delay(unsigned long ms) { if (webThread) realDelay(ms); else if (!clockStopped) fakeMillis += ms; }
 inline void delayMicroseconds(unsigned) {}

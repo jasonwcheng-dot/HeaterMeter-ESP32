@@ -2,8 +2,6 @@
 // The controller counts seconds since power-up, so the times here come from this device's clock.
 var api = (() => {
   let on = {}, pid = false, rows = [], offset = null, up = 0, ringing = '', timer, last = null, updated = false;
-  // Shown but not available yet
-  const later = { etoname: '', etoaddress: '', esubject: '', emsg: '', sphone: '', sprovider: 'vtext.com', sother: '', smsg: '', pprovider: 'pushover', pkey: '', ptitle: '', puser: '', ptoken: '', psound: 'pushover', pmsg: '' };
   const emit = (k, v) => on[k] && on[k](v), epoch = t => t + offset, query = o => Object.entries(o).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
   async function call(path, body, ms = 10000) {
     const r = await fetch(path, { signal: ms ? AbortSignal.timeout(ms) : undefined, ...(body !== undefined && { method: 'POST', body, headers: { 'X-HeaterMeter': '1', 'Content-Type': 'application/x-www-form-urlencoded' } }) });
@@ -36,7 +34,8 @@ var api = (() => {
       const o = await (await call('/history', undefined, 30000)).json(); clock(o.up);
       rows = o.rows; for (const r of rows) r[0] = epoch(r[0]); emit('peaks', findPeaks(rows)); return rows;
     },
-    config: async () => ({ ...later, ...await (await call('/config')).json() }),
+    config: async () => (await call('/config')).json(),
+    testAlarm: (i, t) => call('/alarm/test', query({ id: i * 2 + (t == 'H') })), alerts: async () => (await call('/alerts')).json(),
     async set(o) {
       if ('pid' in o) { pid = !!o.pid; const { pid: _, ...rest } = o; o = rest; }
       if (Object.keys(o).length) await call('/set', query(o));
@@ -48,7 +47,7 @@ var api = (() => {
     resetHistory: () => call('/history/reset', ''),
     async networks() { for (let i = 0; i < 20; i++) { const r = await call('/scan'); if (r.status == 200) return r.json(); await new Promise(r => setTimeout(r, 1000)); } throw Error(); },
     join: o => call('/wifi', query(o)),
-    login: password => call('/login', query({ password })), logout: () => call('/logout', ''), password: password => call('/password', query({ password })), reboot: () => call('/reboot', ''),
+    login: password => call('/login', query({ password })), logout: () => call('/logout', ''), async password(password) { await call('/password', query({ password })); await poll(); }, reboot: () => call('/reboot', ''),
     async update(file) { await call('/update', file, 0); updated = true; },
   };
 })();

@@ -19,7 +19,7 @@ struct FakeSTA { bool connected(); bool hasIP() { return connected(); } };
 struct FakeWiFi {
   std::vector<FakeNetwork> around = {{"Backyard", "charcoal1", -48, 6, WIFI_AUTH_WPA2_PSK, {2, 0, 0, 0, 0, 1}, true}, {"Backyard", "charcoal1", -70, 11, WIFI_AUTH_WPA2_PSK, {2, 0, 0, 0, 0, 5}, true},
     {"Joe's \"BBQ\", <b>", "hickory22", -64, 1, WIFI_AUTH_WPA2_PSK, {2, 0, 0, 0, 0, 2}, true}, {"Guest", "", -84, 6, WIFI_AUTH_OPEN, {2, 0, 0, 0, 0, 4}, true}};
-  wifi_mode_t m = WIFI_OFF; std::string want, pass, apName, apPass; bool begun = false; unsigned long since = 0, scanAt = 0; bool scanning = false; int phones = 0, begins = 0, interruptions = 0; // searching while a phone is on the setup network
+  wifi_mode_t m = WIFI_OFF; std::string want, pass, apName, apPass; bool begun = false; unsigned long since = 0, scanAt = 0; bool scanning = false; int apChannel = 0, phones = 0, begins = 0, interruptions = 0; // searching while a phone is on the setup network
   void persistent(bool) {} void setAutoReconnect(bool) {} void setHostname(const char *) {} void setMinSecurity(int) {}
   bool mode(wifi_mode_t x) { m = x; if (!(x & WIFI_AP)) apName = ""; if (!(x & WIFI_STA)) begun = false; return true; }
   void begin(const char *s, const char *p) { if (!(m & WIFI_STA)) { puts("BEGIN WITHOUT STATION MODE"); _Exit(1); } want = s; pass = p ? p : ""; begun = true; since = fakeMillis; ++begins; }
@@ -36,7 +36,7 @@ struct FakeWiFi {
   IPAddress localIP() { return real() == WL_CONNECTED ? IPAddress(192, 168, 1, 23) : IPAddress(); } IPAddress subnetMask() { return IPAddress(255, 255, 255, 0); }
   // Phones on the setup network come from 127.0.9.x, because that's what a PC can do
   void softAPConfig(IPAddress, IPAddress, IPAddress) {} IPAddress softAPIP() { return IPAddress(127, 0, 9, 1); }
-  bool softAP(const char *s, const char *p, int = 1) { if (!(m & WIFI_AP)) { puts("NO ACCESS POINT MODE"); _Exit(1); } apName = s; apPass = p ? p : ""; return true; }
+  bool softAP(const char *s, const char *p, int ch = 1) { if (!(m & WIFI_AP)) { puts("NO ACCESS POINT MODE"); _Exit(1); } apName = s; apPass = p ? p : ""; apChannel = ch; return true; }
   void softAPdisconnect(bool) { apName = ""; } int softAPgetStationNum() { return phones; }
   int scanNetworks(bool) { if (begun && real() != WL_CONNECTED) return WIFI_SCAN_FAILED; scanning = true; scanAt = fakeMillis; return WIFI_SCAN_RUNNING; }
   int scanComplete() { if (scanning && fakeMillis - scanAt < 2500) return WIFI_SCAN_RUNNING; scanning = false; return around.size(); } void scanDelete() {}

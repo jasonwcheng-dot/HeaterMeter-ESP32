@@ -14,12 +14,11 @@
 <label class="row"><span class="lab">Network name</span><span class="vals"><input id="ssid" maxlength="32" autocapitalize="off" autocorrect="off" required></span></label>
 <label class="row"><span class="lab">Wi-Fi password<small>Leave empty if the network has none</small></span><span class="vals"><input id="pass" type="password" maxlength="63" autocomplete="off"></span></label>
 </div>
-<h2>Password for the HeaterMeter</h2>
-<p class="note" id="pwnote">Anyone on your network can look at the temperatures. Changing them needs this password. Don’t use your Wi-Fi password.</p>
-<div class="list"><label class="row"><span class="lab">New password<small>At least 8 characters</small></span><span class="vals"><input id="pw" type="password" minlength="8" maxlength="64" autocomplete="new-password" required></span></label></div>
-<p class="note"><label><input type="checkbox" id="see"> Show passwords</label></p>
+<p class="note"><label><input type="checkbox" id="see"> Show password</label></p>
 <p><button class="btn go" id="go">Connect</button></p>
 </form>
+<p class="note" id="nowifi">No Wi-Fi where you cook? Stay on this network and <a href="/">use the HeaterMeter from here</a>.</p>
+<p class="note" id="lost" hidden>Forgot the HeaterMeter’s own password? <button class="btn" type="button" id="nopw">Remove it</button></p>
 <p id="result" class="card" role="status" style="padding:16px" hidden></p>
 </main>
 <script>
@@ -40,7 +39,7 @@ async function scan() {
   } catch {}
   $('nets').innerHTML = '<div class="row off">The search failed. Try again, or type the name below</div>';
 }
-$('scan').onclick = scan; $('see').onchange = e => $('pass').type = $('pw').type = e.target.checked ? 'text' : 'password';
+$('scan').onclick = scan; $('see').onchange = e => $('pass').type = e.target.checked ? 'text' : 'password';
 $('form').onsubmit = async e => {
   e.preventDefault(); const ssid = $('ssid').value, pass = $('pass').value, n = chosen?.ssid == ssid ? chosen : null;
   const sec = pass == '' ? 0 : n && n.sec != 'Open' ? SECURITY[n.sec] : 3;
@@ -48,11 +47,10 @@ $('form').onsubmit = async e => {
   if (sec >= 2 && pass.length < 8) { say('A Wi-Fi password has at least 8 characters'); return $('pass').focus(); }
   $('go').disabled = true; say('Connecting to ' + ssid + '…');
   try {
-    if ($('pw').value) await call('/password', { password: $('pw').value });
     await call('/wifi', { mode: 1, ssid, pass, sec });
     for (let i = 0; i < 45; i++) {
-      await wait(1000); let w; try { w = (await (await call('/status')).json()).wifi; } catch { continue; } // the phone may drop out for a moment
-      if (w.join == 'ok') { $('form').hidden = true; return say(`Done. Put your phone back on ${ssid} and open http://heatermeter.local. If that doesn’t work, open http://${w.ip}`); }
+      await wait(1000); let o, w; try { o = await (await call('/status')).json(); w = o.wifi; } catch { continue; } // the phone may drop out for a moment
+      if (w.join == 'ok') { $('form').hidden = $('nowifi').hidden = $('lost').hidden = true; return say(`Done. Put your phone back on ${ssid} and open http://heatermeter.local. If that doesn’t work, open http://${w.ip}${o.pw ? '' : '. It has no password. You can set one on its Configuration page'}`); }
       if (w.join == 'notfound') throw Object.assign(Error(ssid + ' wasn’t found. It has to be a 2.4 GHz network'), { status: 1 });
       if (w.join == 'failed') throw Object.assign(Error('Couldn’t join ' + ssid + '. Check its password'), { status: 1 });
     }
@@ -60,7 +58,8 @@ $('form').onsubmit = async e => {
   } catch (x) { say(x.status ? x.message : 'The HeaterMeter did not answer. Are you still on its network?'); }
   $('go').disabled = false;
 };
-call('/status').then(r => r.json()).then(o => { if (o.pw) { $('pw').required = false; $('pwnote').textContent = 'It already has one. Leave this empty to keep it.'; } }).catch(() => {});
+$('nopw').onclick = async e => { if (e.target.textContent != 'Tap again to remove') return e.target.textContent = 'Tap again to remove'; try { await call('/password', { password: '' }); $('lost').hidden = true; say('The password is gone. You can set a new one on the Configuration page.'); } catch (x) { say(x.status == 401 ? 'Choose Set up Wi-Fi on the HeaterMeter’s own screen first' : 'The HeaterMeter did not answer'); } };
+call('/status').then(r => r.json()).then(o => { $('lost').hidden = !o.pw; }).catch(() => {});
 scan();
 </script>
 </body></html>

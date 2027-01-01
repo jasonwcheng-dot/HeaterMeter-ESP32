@@ -16,10 +16,9 @@ void wifiDoWork(void);
 bool wifiIsOn(void);
 bool wifiHasStarted(void); // the radio has worked since power-up
 
-// The user is setting up Wi-Fi. The address is that of the temporary network.
-bool wifiInSetup(void);
-// An IPv4 address, in network byte order, belongs to a phone on the temporary network. Its password
-// is only on the HeaterMeter's own screen, so its user is standing there.
+// Someone at the HeaterMeter opened the temporary network from its menu, and it's still there
+bool wifiSetupFromMenu(void);
+// An IPv4 address, in network byte order, belongs to a phone on the temporary network
 bool wifiIsSetupClient(uint32_t address);
 
 enum WifiSecurity { WIFI_OPEN, WIFI_WEP, WIFI_WPA, WIFI_WPA2 };
@@ -37,6 +36,8 @@ void wifiUse(const WifiNetwork &network);
 
 // Starts a scan, or returns the finished one as JSON. False while it's scanning.
 bool wifiScan(WebText &out);
+// The address on the home network, or on a network of its own. Empty if there is none. Needs 16 characters.
+void wifiAddress(char *out);
 // State for the web pages
 void wifiReport(WebText &out);
 

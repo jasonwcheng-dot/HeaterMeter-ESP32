@@ -5,6 +5,7 @@
 // simulation. Don't leave it alone with a fire. See ../README.md.
 #include <esp_task_wdt.h>
 #include "hmcore.h"
+#include "notify.h"
 #include "web.h"
 #include "wifi_setup.h"
 
@@ -16,6 +17,7 @@ void setup()
   controlStart();
   wifiStart();
   webServerStart();
+  notifyStart();
   // Busy Wi-Fi may hold up the other core. That must not restart the blower control.
   // (Arduino's disableCore0WDT() leaves a hook behind that fills the serial port with errors.)
   const esp_task_wdt_config_t watchdog = { .timeout_ms = 5000, .idle_core_mask = 0, .trigger_panic = true };

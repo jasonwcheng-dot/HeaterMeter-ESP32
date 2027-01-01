@@ -2,6 +2,7 @@
 //   websim <settings file> <port, or 0 for any> [times faster than real]
 // Reads commands from standard input, one on each line: see command() below.
 #include "board.h"
+#include "notify.h"
 #include "web.h"
 #include "wifi_setup.h"
 #include <WiFi.h>
@@ -32,18 +33,19 @@ static void command(const std::string &line) {
   else if (w == "serial") Serial.in += std::string(rest) + "\n";
   else if (w == "network") { for (auto &n : WiFi.around) n.up = atoi(rest); if (!atoi(rest)) WiFi.disconnect(); }
   else if (w == "phones") WiFi.phones = atoi(rest);
-  else if (w == "state") printf("STATE %s|%s|out %d|blocked %d|set %d|ap %s %s|begins %d|blower %d\n", screen.row(0).c_str(), screen.row(1).c_str(), pid.getPidOutput(), safetyBlocksOutput(), pid.getSetPoint(), WiFi.apName.c_str(), WiFi.apPass.c_str(), WiFi.begins, board.blowerOn);
+  else if (w == "state") printf("STATE %s|%s|out %d|blocked %d|set %d|ap %s %s %d|begins %d|blower %d\n", screen.row(0).c_str(), screen.row(1).c_str(), pid.getPidOutput(), safetyBlocksOutput(), pid.getSetPoint(), WiFi.apName.c_str(), WiFi.apPass.c_str(), WiFi.apChannel, WiFi.begins, board.blowerOn);
   else { printf("UNKNOWN %s\n", what); return; }
   if (w != "skip") puts("DONE"); // skip says so when it has finished
   fflush(stdout);
 }
 static void step() {
   run(1); webDoWork(); webServerDoWork();
-  if (fakeMillis % 100 == 0) { wifiDoWork(); cook(0.1); }
+  if (fakeMillis % 100 == 0) { const unsigned long t = fakeMillis; clockTicks = true; wifiDoWork(); clockTicks = false; fakeMillis = t; cook(0.1); }
 }
 int main(int argc, char **argv) {
   prefsFile = argv[1]; httpPort = atoi(argv[2]) ? atoi(argv[2]) : -1; const double speed = argc > 3 ? atof(argv[3]) : 1;
   Serial.keep = false; powerUp(); hmcoreSetup(); webSetup(); webServerSetup(); controlStart(); wifiStart(); webServerStart(); cook(0);
+  std::thread([] { webThread = true; for (;; usleep(20000)) notifyWork(); }).detach();
   auto last = std::chrono::steady_clock::now(); double owed = 0;
   for (;;) {
     pollfd p = {0, POLLIN, 0}; static std::string in;

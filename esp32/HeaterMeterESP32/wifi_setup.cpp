@@ -5,19 +5,17 @@
 #include <DNSServer.h>
 #include <ESPmDNS.h>
 #include <Preferences.h>
-#include <esp_random.h>
 #include <esp_wifi.h>
 #include "hmcore.h"
 #include "wifi_setup.h"
 
 #define WIFI_MAGIC        0x4849
-#define SETUP_SSID        "HeaterMeter"
-#define SETUP_PASS_LENGTH 8
-#define SETUP_MS          900000UL // the temporary network closes after 15 minutes
+#define SETUP_SSID        "heatermeter" // open, on channel 6, as LinkMeter made it
+#define SETUP_CHANNEL     6
+#define SETUP_MS          900000UL // it closes after 15 minutes, unless there is no other
 #define SETUP_DONE_MS     60000UL  // or a minute after joining, so that the phone can show the address
 #define JOIN_MS           25000UL
 #define RETRY_MS          30000UL
-#define TOAST_MS          25000UL
 
 static const IPAddress SETUP_IP(10, 83, 47, 1);
 static const IPAddress SETUP_MASK(255, 255, 255, 0);
@@ -31,8 +29,8 @@ static WifiNetwork asked;       // by the web page, to try
 static bool haveAsked;
 static bool wantSetup;          // by the menu
 static bool inSetup;
-static bool showPassword;       // on the screen now and then, until a phone joins
-static char setupPass[SETUP_PASS_LENGTH + 1];
+static bool menuAsked;
+static bool setupFromMenu;      // someone at the HeaterMeter asked for it
 static char address[16];        // on the network, empty if not connected
 static char shownSsid[33];
 static enum { JOIN_NONE, JOIN_TRYING, JOIN_OK, JOIN_NOT_FOUND, JOIN_FAILED } joinResult;
@@ -48,6 +46,7 @@ static bool isTrying;
 static bool scanning;
 static unsigned long setupSince, setupEnds, tryingSince, lastRetry;
 static bool mdnsRunning;
+static bool timeAsked;
 static bool radioStarted;
 static volatile bool radioWorks;
 static unsigned long scannedAt;
@@ -78,9 +77,16 @@ static void leave(void)
     esp_wifi_disconnect();
 }
 
-bool wifiInSetup(void)
+bool wifiSetupFromMenu(void)
 {
-  return inSetup;
+  return inSetup && setupFromMenu;
+}
+
+void wifiAddress(char *out)
+{
+  controlLock();
+  strcpy(out, address);
+  controlUnlock();
 }
 
 static bool sameSubnet(uint32_t a, uint32_t b, uint32_t mask)
@@ -154,25 +160,21 @@ static void useSaved(void)
 
 static void startSetup(void)
 {
+  setupSince = millis();
+  setupEnds = SETUP_MS;
+  if (inSetup) // a phone may be using it
+    return;
   controlLock();
   inSetup = true;
-  controlUnlock();
-  setRadio(); // first, because the radio makes the random numbers random
-  char pass[sizeof(setupPass)] = "";
-  for (unsigned char i = 0; i < SETUP_PASS_LENGTH; ++i)
-    pass[i] = "23456789abcdefghjkmnpqrstuvwxyz"[esp_random() % 31]; // none that look alike
-  controlLock();
-  strcpy(setupPass, pass);
   joinResult = JOIN_NONE;
   controlUnlock();
+  setRadio();
   // Searching for the saved network would keep interrupting the temporary one
   if (!isConnected())
     leave();
   WiFi.softAPConfig(SETUP_IP, SETUP_IP, SETUP_MASK);
-  WiFi.softAP(SETUP_SSID, setupPass);
+  WiFi.softAP(SETUP_SSID, NULL, SETUP_CHANNEL);
   dns.start(53, "*", SETUP_IP); // opens the setup page by itself on most phones
-  setupSince = millis();
-  setupEnds = SETUP_MS;
 }
 
 static void endSetup(void)
@@ -180,8 +182,7 @@ static void endSetup(void)
   dns.stop();
   WiFi.softAPdisconnect(false);
   controlLock();
-  inSetup = false;
-  showPassword = false;
+  inSetup = setupFromMenu = false;
   controlUnlock();
   if (saved.mode == 1 && isConnected())
     setRadio();
@@ -261,6 +262,11 @@ static void showAddress(void)
   strcpy(address, text);
   strcpy(shownSsid, ssid[0] ? ssid : saved.ssid);
   controlUnlock();
+  if (text[0] != '\0' && !timeAsked)
+  {
+    timeAsked = true;
+    configTime(0, 0, "pool.ntp.org"); // for the date on emails, and for the log after a power cut
+  }
   if (text[0] != '\0' && !mdnsRunning && MDNS.begin(WIFI_HOSTNAME))
   {
     mdnsRunning = true;
@@ -270,7 +276,7 @@ static void showAddress(void)
 
 void wifiDoWork(void)
 {
-  const unsigned long now = millis();
+  unsigned long now = millis();
   if (!radioStarted)
   {
     radioStarted = true;
@@ -283,15 +289,22 @@ void wifiDoWork(void)
   }
 
   controlLock();
-  const bool startNow = wantSetup;
+  const bool startNow = wantSetup || menuAsked;
+  const bool fromMenu = menuAsked;
   const bool tryNow = haveAsked;
   if (tryNow)
     trying = asked;
-  wantSetup = haveAsked = false;
+  wantSetup = menuAsked = haveAsked = false;
   controlUnlock();
 
   if (startNow)
     startSetup();
+  if (fromMenu)
+  {
+    controlLock();
+    setupFromMenu = true;
+    controlUnlock();
+  }
   if (tryNow && trying.mode == 2)
   {
     store(trying);
@@ -311,6 +324,7 @@ void wifiDoWork(void)
     join(trying);
   }
 
+  now = millis(); // not earlier than the times set above
   const bool connected = isConnected();
   if (isTrying && connected && strcmp(WiFi.SSID().c_str(), trying.ssid) == 0)
   {
@@ -318,7 +332,6 @@ void wifiDoWork(void)
     isTrying = false;
     controlLock();
     joinResult = JOIN_OK;
-    showPassword = false;
     controlUnlock();
     if (inSetup)
       setupEnds = now - setupSince + SETUP_DONE_MS;
@@ -340,13 +353,17 @@ void wifiDoWork(void)
   else if (!isTrying && !inSetup && !scanning && saved.mode == 1 && !connected && now - lastRetry > RETRY_MS)
     join(saved);
 
+  // Without a network of its own, the setup network stays, as it's the only way in
   if (inSetup && now - setupSince > setupEnds && !isTrying)
-    endSetup();
-  else if (inSetup && showPassword && WiFi.softAPgetStationNum() != 0)
   {
-    controlLock();
-    showPassword = false;
-    controlUnlock();
+    if (saved.mode != 0)
+      endSetup();
+    else if (setupFromMenu)
+    {
+      controlLock();
+      setupFromMenu = false;
+      controlUnlock();
+    }
   }
   scanDoWork();
   showAddress();
@@ -361,7 +378,7 @@ static void wifiTask(void *)
   }
 }
 
-// ---------- the Network screen of the menu, and the temporary network's password
+// ---------- the Network screen of the menu
 
 // The screen shows plain characters only, and a comma ends the line
 static void addLine(char *msg, const char *text)
@@ -373,24 +390,16 @@ static void addLine(char *msg, const char *text)
   msg[n] = '\0';
 }
 
-static void passwordLines(char *msg)
-{
-  char line[17];
-  snprintf(line, sizeof(line), "Pass: %s", setupPass);
-  addLine(msg, "Join " SETUP_SSID);
-  addLine(msg, line);
-}
-
 // Runs under the control lock
 static void networkMenu(int screen, button_t button, char *msg)
 {
   if (screen == 1 && button == BUTTON_UP)
   {
-    wantSetup = showPassword = true;
+    menuAsked = true;
     screen = 2;
   }
   else if (button == BUTTON_UP || button == BUTTON_DOWN)
-    screen = screen == 1 || inSetup ? 0 : 1;
+    screen = screen == 1 || (inSetup && setupFromMenu) ? 0 : 1;
   sprintf(msg, "%d", screen);
   if (screen == 1)
   {
@@ -402,8 +411,11 @@ static void networkMenu(int screen, button_t button, char *msg)
     addLine(msg, "Starting setup");
     addLine(msg, "Please wait");
   }
-  else if (inSetup && address[0] == '\0' && setupPass[0] != '\0')
-    passwordLines(msg);
+  else if (inSetup && address[0] == '\0')
+  {
+    addLine(msg, "Join " SETUP_SSID);
+    addLine(msg, SETUP_IP.toString().c_str());
+  }
   else if (saved.mode == 0 && address[0] == '\0')
   {
     addLine(msg, "Wi-Fi is not set");
@@ -416,20 +428,6 @@ static void networkMenu(int screen, button_t button, char *msg)
   }
 }
 
-// Puts the password on the home screen now and then. From loop(), under the control lock.
-static void wifiScreenDoWork(void)
-{
-  static unsigned long last;
-  const state_t state = Menus.getState();
-  if (!showPassword || !inSetup || setupPass[0] == '\0' || millis() - last < TOAST_MS
-    || (state != ST_NETINFO && (state < ST_HOME_FOOD1 || state > ST_HOME_NOPROBES)))
-    return;
-  last = millis();
-  char msg[48] = "";
-  passwordLines(msg);
-  Menus.displayToast(msg + 1);
-}
-
 void wifiStart(void)
 {
   prefs.begin("wifi", false);
@@ -440,10 +438,9 @@ void wifiStart(void)
   saved.ssid[32] = saved.pass[64] = '\0';
   strcpy(shownSsid, saved.ssid);
   if (saved.mode == 0)
-    wantSetup = showPassword = true; // a new board
+    wantSetup = true; // a new board
   Menus.setHostStateOnline();
   Menus.setHostMenu(networkMenu);
-  webOnLoop(wifiScreenDoWork);
   Network.begin(); // here, because two tasks starting it at once would crash
   xTaskCreatePinnedToCore(wifiTask, "wifi", 6144, NULL, 3, NULL, 0);
 }

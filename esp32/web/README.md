@@ -18,7 +18,8 @@ After changing any file here, run `python3 build.py`. It packs the pages into `.
 
 ## Differences from the original pages
 
-- Email, SMS and push messages, LidTrack and downloading firmware from the internet are shown but switched off, because the firmware doesn't have them yet.
+- Downloading firmware from the internet is shown but switched off, because the firmware can't do it yet.
+- The mail server is set on the Alarms tab, which also shows what happened to the last message. The original had a separate SMTP Client page.
 - LED settings, RF12 wireless probes and 5 GHz Wi-Fi are shown but switched off, because the ESP32 board doesn't have them.
 - Alarm Scripts (Linux scripts), the raw noise graph and the user CSS tool are left out.
 - "AVR Firmware" is called "Firmware", and updates are refused while a setpoint is active.

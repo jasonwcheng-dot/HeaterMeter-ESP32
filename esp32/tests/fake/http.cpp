@@ -7,11 +7,16 @@
 #include <signal.h>
 #include <strings.h>
 #include <sys/socket.h>
+#include <mutex>
 #include <thread>
 #include <unistd.h>
 FakeWiFi WiFi; FakeNetworkManager Network; int httpPort;
 static std::vector<httpd_uri_t> routes; static esp_err_t (*missing)(httpd_req_t *, httpd_err_code_t); static httpd_config_t config;
 static std::map<httpd_req_t *, std::vector<std::pair<const char *, const char *>>> extra;
+extern "C" time_t time(time_t *t) { timespec n; clock_gettime(CLOCK_REALTIME, &n); static const time_t power = n.tv_sec; const time_t v = getenv("NO_CLOCK") ? n.tv_sec - power + 5 : n.tv_sec; if (t) *t = v; return v; } // NO_CLOCK: the internet never told the time
+static std::mutex workLock; static std::vector<std::pair<void (*)(void *), void *>> work;
+esp_err_t httpd_queue_work(httpd_handle_t, void (*f)(void *), void *arg) { std::lock_guard<std::mutex> l(workLock); work.push_back({f, arg}); return 0; }
+static void doWork() { std::vector<std::pair<void (*)(void *), void *>> w; { std::lock_guard<std::mutex> l(workLock); w.swap(work); } for (auto &i : w) i.first(i.second); }
 static bool put(int fd, const std::string &s) { size_t at = 0; while (at < s.size()) { const ssize_t n = send(fd, s.data() + at, s.size() - at, MSG_NOSIGNAL); if (n <= 0) return false; at += n; } return true; }
 static std::string head(httpd_req_t *r, const std::string &length) { std::string s = "HTTP/1.1 " + r->status + "\r\nContent-Type: " + r->type + "\r\n" + length; for (auto &h : extra[r]) s += std::string(h.first) + ": " + h.second + "\r\n"; return s + "\r\n"; }
 esp_err_t httpd_register_uri_handler(httpd_handle_t, const httpd_uri_t *u) { if ((int)routes.size() >= config.max_uri_handlers) { puts("TOO MANY HANDLERS"); _Exit(1); } routes.push_back(*u); return 0; }
@@ -66,7 +71,7 @@ esp_err_t httpd_start(httpd_handle_t *handle, const httpd_config_t *c) {
     webThread = true; std::vector<std::pair<int, std::string>> open;
     for (;;) {
       std::vector<pollfd> p = {{s, POLLIN, 0}}; for (auto &o : open) p.push_back({o.first, POLLIN, 0});
-      poll(p.data(), p.size(), -1);
+      poll(p.data(), p.size(), 20); doWork();
       for (size_t i = p.size() - 1; i > 0; --i) if (p[i].revents && !serve(open[i - 1].first, open[i - 1].second)) { close(open[i - 1].first); open.erase(open.begin() + i - 1); }
       if (p[0].revents) { if ((int)open.size() >= config.max_open_sockets) { close(open[0].first); open.erase(open.begin()); } const int fd = accept(s, nullptr, nullptr); timeval t = {5, 0}; setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t); open.push_back({fd, ""}); }
     }

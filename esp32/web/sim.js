@@ -12,9 +12,10 @@ var api = (() => {
     otl: 550, otm: 20, lm_lid_method: 1, ld: 240, lo: 6, sp: '225F', apikey: 'b7e1f04c92d85a3667c0d1f9e84a2b35',
     pall0: 200, palh0: 260, pall1: -40, palh1: 203, pall2: -40, palh2: 195, pall3: -40, palh3: -200,
     ramp: 0, rampwatch: [1], ramptrigger: 180, ramptarget: 205,
-    etoname: '', etoaddress: '', esubject: 'HeaterMeter alarm', emsg: '{probe} is {temp}°, past its {limit}° alarm.',
-    sphone: '', sprovider: 'vtext.com', sother: '', smsg: '{probe} {temp}°',
-    pprovider: 'pushover', pkey: '', ptitle: 'HeaterMeter', puser: '', ptoken: '', psound: 'pushover', pmsg: '{probe} is {temp}°',
+    etoname: '', etoaddress: '', esubject: '$pn $al_prep $al_thresh', emsg: '$pn Alarm ($al_type) $al_prep threshold $al_thresh, currently $pcurr.\n\n$pn0: $pcurr0\n$pn1: $pcurr1\n$pn2: $pcurr2\n$pn3: $pcurr3\n--\nhttp://$ip/',
+    sphone: '', sprovider: '', sother: '', smsg: 'ALERT $pn is $al_prep $al_thresh ($pcurr)',
+    mhost: '', mport: 587, mtls: 1, muser: '', mpass: '', mpassset: 0, mfrom: '',
+    pprovider: 'pushbullet', pkey: '', ptitle: '$pn HM Alert', puser: '', ptoken: '', psound: 'pushover', pmsg: '$pn $al_type alarm $al_prep $al_thresh, currently $pcurr',
   };
   for (let i = 0; i < 4; i++) {
     const c = COEFFS[5].k; cfg['pca' + i] = c[0]; cfg['pcb' + i] = c[1]; cfg['pcc' + i] = c[2];
@@ -126,7 +127,7 @@ var api = (() => {
       }
       emit('status', status()); return wait(true);
     },
-    testAlarm: (i, t) => { ring(i, t); return wait(true); },
+    testAlarm: (i, t) => { ring(i, t); return wait(true); }, alerts: () => wait({}),
     archives: () => files.slice().sort((a, b) => a.time - b.time),
     stash: name => { files.push({ name, size: Math.round(hist.length * .06) + ' KB', time: Date.now(), desc: status().temps.map(t => t.n).join(', ') }); return wait(true); },
     rename: (f, b) => { f.name = b; return wait(true); },

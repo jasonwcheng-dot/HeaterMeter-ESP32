@@ -3,7 +3,7 @@
 
 Usage: web.py <websim program> [name of one test]
 """
-import http.client, json, os, re, socket, subprocess, sys, tempfile, threading, time, urllib.parse
+import base64, http.client, json, os, re, socket, subprocess, sys, tempfile, threading, time, urllib.parse
 
 WEBSIM = os.path.abspath(sys.argv[1])
 JSON_HEADERS = {'X-HeaterMeter': '1', 'Content-Type': 'application/x-www-form-urlencoded'}
@@ -19,8 +19,8 @@ def check(ok, what, got=''):
 
 
 class Board:
-    def __init__(self, folder, speed=20):
-        self.p = subprocess.Popen([WEBSIM, 'flash', '0', str(speed)], cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding='latin-1')
+    def __init__(self, folder, speed=20, **env):
+        self.p = subprocess.Popen([WEBSIM, 'flash', '0', str(speed)], cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding='latin-1', env={**os.environ, **env})
         self.port = int(self.wait('PORT').split()[1])
         self.cookie = None
 
@@ -86,37 +86,57 @@ class Board:
             time.sleep(.05)
         return False
 
-    def set_up(self):
+    def set_up(self, password='brisket4me'):
         """As a phone does, from the setup network"""
-        check(self.until(lambda: 'ap HeaterMeter ' in self.state()), 'setup network')
-        check(self.post('/password', {'password': 'brisket4me'}, phone=True)[0] == 200, 'choose a password')
+        check(self.until(lambda: 'ap heatermeter ' in self.state()), 'setup network')
         check(self.post('/wifi', {'mode': 1, 'ssid': 'Backyard', 'pass': 'charcoal1', 'sec': 3}, phone=True)[0] == 200, 'join')
         check(self.until(lambda: self.status()['wifi']['join'] == 'ok'), 'joined')
+        if password:
+            check(self.post('/password', {'password': password})[0] == 200, 'choose a password')
 
 
 def setup(folder):
     """A new board, set up from a phone"""
     b = Board(folder)
-    check(b.until(lambda: 'ap HeaterMeter ' in b.state()), 'the setup network appears')
-    password = re.search(r'ap HeaterMeter (\w+)', b.state())[1]
-    check(re.fullmatch('[2-9a-hjkmnp-z]{8}', password), 'its password', password)
-    check(b.until(lambda: 'Join HeaterMeter|Pass: ' + password in b.state(), 15), 'the screen shows the password', b.state())
-    for path in ('/', '/generate_204', '/hotspot-detect.html', '/any/thing'):
+    check(b.until(lambda: 'ap heatermeter ' in b.state()), 'the setup network appears')
+    check('|ap heatermeter  6|' in b.state(), 'open, on channel 6', b.state())
+    b.do('skip 2000')
+    check('ap heatermeter ' in b.state(), 'it stays until there is another way in', b.state())
+    # A lost password on a board that never joins another network: Right three times, Up, Up
+    check(b.post('/password', {'password': 'brisket4me'}, phone=True)[0] == 200 and b.post('/password', {'password': ''}, phone=True, login=False)[0] == 401, 'password without Wi-Fi')
+    for key in ('right', 'right', 'right', 'up', 'up'):
+        b.do('press ' + key)
+    b.do('skip 2')
+    check(b.post('/password', {'password': ''}, phone=True, login=False)[0] == 200, 'removed after asking on the screen', b.state())
+    check(b.post('/password', {'password': 'brisket4me'}, phone=True)[0] == 200, 'again')
+    b.do('skip 950')
+    check(b.post('/password', {'password': ''}, phone=True, login=False)[0] == 401 and 'ap heatermeter ' in b.state(), 'only for 15 minutes')
+    check(b.post('/password', {'password': ''})[0] == 200, 'by its owner')
+    b.cookie = None
+    r, page = b.ask('GET', '/', phone=True)
+    check(r.status == 200 and page[:2] == b'\x1f\x8b', 'works without Wi-Fi')
+    r, _ = b.ask('GET', '/', phone=True, headers={'Host': 'captive.apple.com'})
+    check(r.status == 302 and r.getheader('Location') == 'http://127.0.9.1/setup', 'another name opens the setup page')
+    for path in ('/generate_204', '/hotspot-detect.html', '/any/thing'):
         r, _ = b.ask('GET', path, phone=True)
         check(r.status == 302 and r.getheader('Location') == 'http://127.0.9.1/setup', 'phones are sent to the setup page', (path, r.status))
     r, page = b.ask('GET', '/setup', phone=True)
     check(r.status == 200 and r.getheader('Content-Encoding') == 'gzip' and page[:2] == b'\x1f\x8b', 'setup page')
     check(b.ask('GET', '/generate_204')[0].status == 404, 'others get no redirect')
 
-    # Someone else on the house's network can't do any of this
-    check(b.get('/scan') == 401, 'scan needs a login')
-    check(b.post('/password', {'password': 'stolen-it'})[0] == 401, 'password from elsewhere')
-    check(b.post('/wifi', {'mode': 1, 'ssid': 'Evil', 'pass': '', 'sec': 0})[0] == 401, 'wifi from elsewhere')
-    check(b.post('/login', {'password': ''})[0] == 403, 'no login before there is a password')
-    # The phone can only set up, not run the grill
-    check(b.post('/set', {'sp': '300F'}, phone=True)[0] == 401, 'settings from the setup network')
-    check(b.post('/password', {'password': 'stolen-one'}, phone=True, headers={'Host': 'evil.example.com'})[0] == 401, "another site's name")
-    check(b.post('/wifi', {'mode': 1, 'ssid': 'Backyard', 'pass': 'charcoal1', 'sec': 3}, phone=True)[0] == 400, 'a password comes first')
+    # Without a password everything works, from the setup network too
+    check(b.status()['admin'] and not b.status()['pw'] and b.set(lb=40) == 200 and b.config()['lb'] == 40, 'no password needed')
+    check(b.post('/set', {'lb': 45}, phone=True)[0] == 200 and b.config()['lb'] == 45, 'settings from the setup network')
+    for host in ('heatermeter', 'HeaterMeter.local', 'heatermeter.local:80', 'heatermeter.lan', '192.168.1.23', '192.168.1.23:80'):
+        check(b.post('/set', {'lb': 50}, headers={'Host': host})[0] == 200, 'the name of the board', host)
+    # but not for pages of other web sites
+    check(b.post('/set', {'lb': 60}, headers={'X-HeaterMeter': None})[0] == 403, 'a form on another web site')
+    for host in ('evil.example.com', 'heatermeter.example.com', 'heatermeter.local.example.com', 'heatermeterx', '1.evil.com', '', 'x' * 60):
+        h = {'Host': host}
+        check([b.post(p, {'lb': 60, 'password': 'stolen-one', 'id': 1}, headers=h)[0] for p in ('/set', '/password', '/wifi', '/reboot', '/archive', '/history/reset', '/alarm/test')] == [403] * 7, "another site's name", host)
+        check(b.get('/config', headers=h) == 403 and b.get('/scan', headers=h) == 403 and b.get('/alerts', headers=h) == 403 and not b.get('/status', headers=h)['admin'] and b.get('/status', headers=h)['wifi'] is None, 'nor to read', host)
+    check(b.ask('GET', '/set?lb=60')[0].status == 401 and b.config()['lb'] == 50, 'a link needs the API key')
+    check(b.post('/login', {'password': ''})[0] in (400, 403), 'no login before there is a password')
     check(b.post('/password', {'password': 'short'}, phone=True)[0] == 400, 'short password')
 
     check(b.until(lambda: isinstance(b.get('/scan', phone=True), list)), 'scan')
@@ -128,27 +148,39 @@ def setup(folder):
     check(b.until(scanned), 'scan again')
     check([n['ssid'] for n in nets] == ['Backyard', 'Backyard', 'Joe\'s "BBQ", <b>', 'Guest'] and nets[3]['sec'] == 'Open', 'networks', nets)
 
-    check(b.post('/password', {'password': 'brisket4me'}, phone=True)[0] == 200, 'password')
     check(b.post('/wifi', {'mode': 1, 'ssid': 'Backyard', 'pass': 'wrong-one', 'sec': 3}, phone=True)[0] == 200, 'wrong Wi-Fi password')
     check(b.until(lambda: b.status()['wifi']['join'] == 'failed'), 'it says so', b.status()['wifi'])
     for name in ("Bob & Jane's Home Network 2.4GHz", '\u0441\u043e\u0441\u0435\u0434\u0438 \u0441\u0432\u0435\u0440\u0445'):
         check(b.post('/wifi', {'mode': 1, 'ssid': name, 'pass': '&%' * 31, 'sec': 3}, phone=True)[0] == 200, 'odd network name', name)
     b.post('/wifi', {'mode': 1, 'ssid': 'Nowhere', 'pass': 'charcoal1', 'sec': 3}, phone=True)
     check(b.until(lambda: b.status()['wifi']['join'] == 'notfound'), 'not found', b.status()['wifi'])
-    check('ap HeaterMeter ' in b.state(), 'the setup network stays')
+    check('ap heatermeter ' in b.state(), 'the setup network stays')
     b.post('/wifi', {'mode': 1, 'ssid': 'Backyard', 'pass': 'charcoal1', 'sec': 3}, phone=True)
     check(b.until(lambda: b.status()['wifi']['join'] == 'ok'), 'joined')
-    check(b.status()['wifi']['ip'] == '192.168.1.23' and b.status()['pw'], 'address', b.status()['wifi'])
+    check(b.status()['wifi']['ip'] == '192.168.1.23', 'address', b.status()['wifi'])
+    # The owner can set a password, and only the owner can take it away again
+    check(b.post('/password', {'password': 'brisket4me'})[0] == 200 and b.status()['pw'] and b.status()['admin'], 'a password')
+    check(b.post('/set', {'lb': 60}, login=False)[0] == 401 and b.post('/password', {'password': ''}, login=False)[0] == 401, 'now it takes a login')
+    check(b.post('/password', {'password': ''}, phone=True, login=False)[0] == 401, 'also from a setup network that nobody asked for')
+    check(b.post('/password', {'password': ''})[0] == 200 and b.post('/set', {'lb': 60}, login=False)[0] == 200 and not b.status()['pw'], 'removed')
+    check(b.post('/password', {'password': 'brisket4me'})[0] == 200, 'and set again')
     b.do('skip 65')
-    check('ap HeaterMeter' not in b.state(), 'the setup network closes', b.state())
+    check('ap heatermeter' not in b.state(), 'the setup network closes', b.state())
     check(b.post('/password', {'password': 'later-on'}, phone=True, login=False)[0] == 401, 'and gives no more rights')
+    b.set(sp='off')
+    b.do('skip 3')
     b.stop()
+    # A byte that earlier versions didn't use holds anything
+    with open(folder + '/flash.web.settings', 'r+b') as f:
+        f.seek(37)
+        f.write(b'\x5a')
 
     b = Board(folder)  # power cut
     check(b.until(lambda: b.status()['wifi']['ip']), 'joins again by itself')
-    check('ap HeaterMeter' not in b.state(), 'no setup network', b.state())
+    check('ap heatermeter' not in b.state(), 'no setup network', b.state())
     check(b.get('/config') == 401, 'log in again after a power cut')
     check(b.post('/login', {'password': 'brisket4me'})[0] == 200 and isinstance(b.config(), dict), 'the password was kept')
+    check(b.config()['rampwatch'] == [1] and b.config()['lm_lid_method'] == 1, 'settings of an earlier version', b.config()['lm_lid_method'])
     b.do('network 0')
     b.do('skip 200')
     check(b.status()['wifi']['ip'] == '', 'router off')
@@ -175,10 +207,14 @@ def setup(folder):
     check('Set up Wi-Fi?' in b.state(), 'asks first', b.state())
     b.do('press up')
     b.do('skip 2')
-    check('ap HeaterMeter ' in b.state(), 'setup from the menu', b.state())
-    check(b.post('/password', {'password': 'forgot-the-old'}, phone=True, login=False)[0] == 200, 'a forgotten password is replaced')
+    check('ap heatermeter ' in b.state(), 'setup from the menu', b.state())
+    check(b.post('/password', {'password': ''}, login=False)[0] == 401, 'not from elsewhere')
+    check(b.post('/password', {'password': ''}, phone=True, login=False, headers={'Host': 'heatermeter.local'})[0] == 401, 'nor under a name')
+    check(b.post('/set', {'sp': '300F'}, phone=True, login=False)[0] == 401, 'it still needs a login for the rest')
+    check(b.post('/password', {'password': ''}, phone=True, login=False)[0] == 200 and not b.status()['pw'], 'a forgotten password is removed')
+    check(b.post('/password', {'password': 'forgot-the-old'})[0] == 200, 'and replaced')
     b.do('skip 950')
-    check('ap HeaterMeter ' not in b.state(), 'closes after 15 minutes', b.state())
+    check('ap heatermeter ' not in b.state(), 'closes after 15 minutes', b.state())
     # Its own network
     check(b.post('/wifi', {'mode': 2, 'ssid': 'Smoker', 'pass': 'hickory22', 'sec': 3, 'ch': 6})[0] == 200, 'create a network')
     check(b.until(lambda: 'ap Smoker hickory22' in b.state()), 'created', b.state())
@@ -342,6 +378,7 @@ def cook(folder):
 
     # Alarms
     b.set(palh1=140)
+    b.do('skip 5')  # an alarm only sounds after a reading below its limit
     b.do('temp 1 150')
     b.do('skip 15')
     check(b.status()['temps'][1]['a']['r'] == 'H' and 'ALARM' in b.state(), 'alarm', b.status()['temps'][1])
@@ -351,7 +388,7 @@ def cook(folder):
     b.do('temp 1 100')
     b.do('skip 15')
     check(b.set(palh1=140, spH1='180', raH1=2) == 200, 'alarm actions')
-    b.do('skip 5')  # an alarm only sounds after a reading below its limit
+    b.do('skip 5')
     b.do('temp 1 150')
     b.do('skip 20')
     check(b.status()['set'] == 180 and b.config()['palh1'] == -140, 'an alarm changes the setpoint and turns itself off', (b.status()['set'], b.config()['palh1']))
@@ -426,8 +463,7 @@ def logs(folder):
     b.stop()
     b = Board(folder)
     b.post('/login', {'password': 'brisket4me'})
-    b.do('skip 60')
-    check(len(b.get('/history')['rows']) <= 4, 'a new log after a power cut')
+    b.post('/history/reset')
     now += 3600
     check(act(do='activate', id=2)[0] == 200, 'use the saved one')
     h2 = b.get('/history')
@@ -469,7 +505,331 @@ def update(folder):
     b.stop()
 
 
-TESTS = {f.__name__: f for f in (setup, logins, settings, cook, logs, update)}
+def lid(folder):
+    """LidTrack: open while the temperature falls fast, closed once it has recovered"""
+    b = Board(folder)
+    b.set_up()
+    check(b.set(sp='225F', lm_lid_method=2, ld=900) == 200 and b.config()['lm_lid_method'] == 2, 'LidTrack on', b.config()['lm_lid_method'])
+    def pit(*temps, every=10):
+        for t in temps:
+            b.do('temp 0 %.1f' % t)
+            b.do('skip %d' % every)
+    def is_open():
+        return b.status()['lid'] > 0
+    pit(215, 220, 224, 226, 227, 226)
+    pit(*range(225, 195, -1), every=3)  # a fire that runs low, 0.3F a second
+    check(not is_open(), 'a slow fall is no lid')
+    pit(200, 210, 220, 226, 227, 226)
+    pit(219, 205, 190)
+    check(is_open() and b.status()['fan']['f'] == 0, 'a fast fall is', b.status()['lid'])
+    pit(178, 170, 168, 172, 180, 190)
+    check(is_open(), 'not closed while it still rises fast', b.status()['lid'])
+    pit(200, 208, 213, 215, 215.6, 215.9, 216.2)
+    check(not is_open(), 'closed once it levels off', b.status()['lid'])
+    b.set(sp='-30')
+    pit(226, 226, 226, 205, 190)
+    check(not is_open(), 'never in manual mode')
+    b.set(sp='225F', lm_lid_method=1, lo=6)
+    pit(226, 228, 200)
+    check(is_open() and b.config()['lm_lid_method'] == 1, 'the other way still works')
+    b.set(lm_lid_method=0)
+    pit(226, 227, 226, 205, 180)
+    check(not is_open() and b.config()['lm_lid_method'] == 0, 'off')
+    check(b.ask('GET', '/set?apikey=' + b.config()['apikey'] + '&ld=0,600&lm_lidtrack_enabled=1')[0].status == 200 and b.config()['lm_lid_method'] == 2, 'by link')
+    b.do('skip 3')
+    b.stop()
+    b = Board(folder)
+    b.post('/login', {'password': 'brisket4me'})
+    check(b.config()['lm_lid_method'] == 2 and b.config()['ld'] == 600, 'kept')
+    b.stop()
+
+
+def powercut(folder):
+    """The graph comes back, with the gap in the right place"""
+    b = Board(folder)
+    b.set_up()
+    b.set(sp='225F')
+    b.do('skip 3700')
+    before = b.get('/history')
+    time.sleep(.5)
+    b.stop()
+    size = os.path.getsize(folder + '/archive/log')
+    check(size > 100 * 20 and b.p.returncode == 0, 'copied', size)
+    b = Board(folder)  # the clock says that no time passed, though the simulated hour needed seconds
+    check(b.until(lambda: len(b.get('/history')['rows']) > 100), 'back', len(b.get('/history')['rows']))
+    h = b.get('/history')
+    rows = h['rows']
+    check(rows[0][0] < -3000 and [r[1:] for r in rows[5:60]] == [r[1:] for r in before['rows'][5:60]], 'the same readings', rows[0])
+    check(b.status()['log'] == 1, 'says so')
+    b.do('skip 400')
+    rows = b.get('/history')['rows']
+    check(all(p[0] < q[0] for p, q in zip(rows, rows[1:])) and rows[-1][0] > 300, 'in order, and it goes on')
+    time.sleep(.3)
+    b.stop()
+    # The internet never tells the time: the gap is at least as long as the board has been running
+    b = Board(folder, NO_CLOCK='1')
+    b.do('skip 40')
+    check(len(b.get('/history')['rows']) < 5, 'waits for the time')
+    b.do('skip 30')
+    check(b.until(lambda: len(b.get('/history')['rows']) > 110), 'not for ever', len(b.get('/history')['rows']))
+    rows = b.get('/history')['rows']
+    check(all(p[0] < q[0] for p, q in zip(rows, rows[1:])) and [r[0] for r in rows if r[0] > 0], 'keeps the new rows too', [r[0] for r in rows[-5:]])
+    # Starting a new log also forgets the copy
+    b.post('/login', {'password': 'brisket4me'})
+    b.post('/history/reset')
+    check(not os.path.exists(folder + '/archive/log'), 'copy deleted')
+    b.stop()
+    # A damaged or half-written copy does no harm
+    for junk in (b'', b'x' * 5000, os.urandom(3)):
+        with open(folder + '/archive/log', 'wb') as f:
+            f.write(junk)
+        b = Board(folder)
+        check(b.until(lambda: b.status()['log'] == 1) and len(b.get('/history')['rows']) < 5, 'damaged copy')
+        b.stop()
+
+
+class Service:
+    """Stands in for the mail server and the push services. Keeps what it was sent."""
+    def __init__(self):
+        self.calls, self.mode = [], ''
+        self.s = socket.create_server(('127.0.0.1', 0))
+        self.port = str(self.s.getsockname()[1])
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def run(self):
+        while True:
+            c, _ = self.s.accept()
+            try:
+                self.talk(c)
+            except (OSError, ValueError, IndexError) as e:
+                self.calls.append({'broken': repr(e)})
+            c.close()
+
+    def talk(self, c):
+        f = c.makefile('rwb')
+        say = lambda text: (f.write(text.encode() + b'\r\n'), f.flush())
+        _, host, port, how = f.readline().decode().split()
+        call = {'host': host, 'port': int(port), 'how': how, 'log': []}
+        if port == '443':
+            call['request'] = f.readline().decode().strip()
+            call['headers'] = dict(iter(lambda: tuple(f.readline().decode().strip().split(': ', 1)), ('',)))
+            call['body'] = f.read(int(call['headers']['Content-Length'])).decode()
+            self.calls.append(call)
+            if self.mode != 'silent':
+                say('HTTP/1.1 %s\r\nContent-Length: 0\r\n' % (self.mode or '200 OK'))
+            return
+        say('220 mail.example ready')
+        abilities = ['mail.example', 'SIZE 1000', 'AUTH PLAIN LOGIN' if self.mode != 'login' else 'AUTH LOGIN']
+        if how == 'plain' and self.mode != 'nostarttls':
+            abilities.append('STARTTLS')
+        while True:
+            line = f.readline()
+            if not line:
+                break
+            line = line.decode()
+            if not line.endswith('\r\n') and not line.startswith('TLS '):
+                raise ValueError('line end ' + line)
+            line = line.strip()
+            call['log'].append(line)
+            word = line.split()[0].upper()
+            if word == 'EHLO':
+                for i, a in enumerate(abilities):
+                    say('250' + (' ' if i + 1 == len(abilities) else '-') + a)
+            elif word == 'STARTTLS':
+                say('220 go on')
+                call['tls'] = f.readline().decode().strip()
+                abilities.pop()
+            elif line == 'AUTH LOGIN':
+                say('334 VXNlcm5hbWU6')
+                call['user'] = base64.b64decode(f.readline()).decode()
+                say('334 UGFzc3dvcmQ6')
+                call['pass'] = base64.b64decode(f.readline()).decode()
+                say('235 welcome')
+            elif word == 'AUTH':
+                _, call['user'], call['pass'] = base64.b64decode(line.split()[2]).decode().split('\0')
+                say('535 wrong' if call['pass'] == 'wrong' else '235 welcome')
+            elif word == 'DATA':
+                say('354 go on')
+                data = b''
+                while not data.endswith(b'\r\n.\r\n'):
+                    data += f.readline()
+                call['raw'] = data
+                if self.mode == 'silent':
+                    break
+                say('451 later' if self.mode == 'busy' else '250 taken')
+            elif word == 'QUIT':
+                break
+            else:
+                say('250 fine')
+        self.calls.append(call)
+
+
+def alerts(folder):
+    """Push messages, and when they go out"""
+    web = Service()
+    b = Board(folder, speed=5, ALERT_PORT=web.port)
+    b.set_up()
+    def state(kind='push'):
+        return b.get('/alerts')[kind]
+    def sent(n, secs=8):
+        ok = b.until(lambda: len(web.calls) >= n, secs)
+        time.sleep(.2)
+        return ok and len(web.calls) == n
+    def ring(temp=150):
+        b.do('temp 1 100')
+        b.do('skip 6')
+        b.do('temp 1 %s' % temp)
+        b.do('skip 6')
+    c = b.config()
+    check(c['pmsg'] == '$pn $al_type alarm $al_prep $al_thresh, currently $pcurr' and c['ptitle'] == '$pn HM Alert' and c['pprovider'] == 'pushbullet' and c['esubject'] == '$pn $al_prep $al_thresh', "the original's texts", c['pmsg'])
+    b.set(pn1='Ribs', sp='225F', palh1=140)
+    ring()
+    check(b.status()['temps'][1]['a']['r'] == 'H' and web.calls == [], 'nothing unless switched on')
+    check(b.post('/alarm/test', {'id': 3}) == (400, 'No message is switched on for this alarm'), 'test without a switch')
+    for bad in ('', '8', '-1', 'x', '300'):
+        check(b.post('/alarm/test', {'id': bad})[0] == 400, 'no such alarm', bad)
+    check(b.set(pushH1=1) == 200 and b.config()['pushH1'] == 1 and b.config()['pushL1'] == 0, 'switched on')
+    b.post('/alarm/test', {'id': 3})
+    check(b.until(lambda: state()['state'] == 'failed') and 'access token first' in state()['text'], 'needs its key', state())
+
+    b.set(pkey='o.abc123', silence=1)
+    ring()
+    check(sent(1), 'one message', web.calls)
+    got = web.calls[0]
+    check((got['host'], got['port'], got['how'], got['request']) == ('api.pushbullet.com', 443, 'tls', 'POST /v2/pushes HTTP/1.1') and got['headers']['Access-Token'] == 'o.abc123', 'Pushbullet', got)
+    o = json.loads(got['body'])
+    check(o['type'] == 'note' and o['title'] == 'Ribs HM Alert' and re.fullmatch(r'Ribs H alarm above 140, currently 1[45]\d\.\d', o['body']), 'text', got['body'])
+    check(state()['state'] == 'sent', 'and it says so', state())
+    b.do('skip 60')
+    check(sent(1, 1), 'only once for an alarm that goes on')
+
+    # Pushover, with every name and some awkward characters. The setpoint is the one from before the alarm.
+    b.set(silence=1, pprovider='pushover', puser='u&1', ptoken='t=2', psound='siren', spH1='180', raH1=2, palh1=140,
+          pmsg='$pn0|${pn1}s|$pcurr2|$al_probe $sp $ip \\$pn $5 100% é "&+ $nope.')
+    ring(151)
+    check(sent(2), 'Pushover', web.calls[1:])
+    got = web.calls[1]
+    check(got['host'] == 'api.pushover.net' and got['request'] == 'POST /1/messages.json HTTP/1.1' and len(got['body']) == int(got['headers']['Content-Length']), 'where', got)
+    o = dict(urllib.parse.parse_qsl(got['body'], strict_parsing=True, keep_blank_values=True))
+    check(o == {'token': 't=2', 'user': 'u&1', 'sound': 'siren', 'message': 'Probe 0|Ribss||1 225 192.168.1.23 $pn $5 100% é "&+ .'}, 'message', o)
+    check(b.status()['set'] == 180 and b.config()['palh1'] == -140, 'and the alarm still does its own work')
+
+    # Problems: what's worth another try gets one
+    b.set(spH1='', raH1=0)
+    web.mode = '400 Bad Request'
+    b.post('/alarm/test', {'id': 3})
+    check(sent(3) and state()['state'] == 'failed' and '(400)' in state()['text'], 'refused', state())
+    b.do('skip 120')
+    check(sent(3, 1), 'and not repeated')
+    web.mode = '500 Oops'
+    b.post('/alarm/test', {'id': 3})
+    check(sent(4) and state()['state'] == 'retrying', 'a problem there', state())
+    web.mode = ''
+    b.do('skip 32')
+    check(sent(5) and state()['state'] == 'sent', 'works later', state())
+    web.mode = 'silent'
+    b.post('/alarm/test', {'id': 3})
+    for n in (6, 7):
+        check(sent(n), 'lost answer', len(web.calls))
+        b.do('skip 32')
+    check(sent(7, 2) and state()['state'] == 'failed', 'two tries at most when it may have arrived', (len(web.calls), state()))
+    web.mode = '503 Down'
+    b.post('/alarm/test', {'id': 3})
+    sent(8)
+    for i in range(25):
+        b.do('skip 31')
+        time.sleep(.1)
+    n = len(web.calls)
+    check(20 < n < 30 and state()['state'] == 'failed', 'gives up after 10 minutes', (n, state()))
+    web.mode = ''
+
+    # Without Wi-Fi it waits
+    b.do('network 0')
+    b.do('skip 1')
+    b.post('/alarm/test', {'id': 3})
+    check(b.until(lambda: state()['state'] == 'retrying') and 'Wi-Fi' in state()['text'] and len(web.calls) == n, 'no Wi-Fi', state())
+    b.do('network 1')
+    b.do('skip 45')
+    check(sent(n + 1), 'sent once it is back')
+
+    for bad in (dict(pushH1=2), dict(pprovider='other'), dict(pushH4=1), dict(pkey='x' * 65), dict(pkey='a\r\nHost: evil'), dict(pmsg='a\nb'), dict(mport=0), dict(mport=70000), dict(mtls=3), dict(mhost='a b'), dict(mfrom='a>\r\nRCPT TO:<b@c.d'), dict(etoaddress='a@b.c,d@e.f'), dict(etoaddress='ab'), dict(sphone='555;rm')):
+        check(b.set(**bad) == 400, 'bad value', bad)
+    before = b.config()
+    b.do('skip 2')
+    b.stop()
+    b = Board(folder)
+    check(b.get('/alerts', login=False) == 401, 'results need the login')
+    b.post('/login', {'password': 'brisket4me'})
+    check(b.config() == before, 'settings kept')
+    b.stop()
+
+
+def mail(folder):
+    """Email, and SMS through the phone company's email address"""
+    box = Service()
+    b = Board(folder, speed=5, ALERT_PORT=box.port)
+    b.set_up(password='')
+    b.do('temp 2 101.5')
+    b.do('skip 20')
+    def test(kind='email', alarm=5):
+        n = len(box.calls)
+        b.post('/alarm/test', {'id': alarm})
+        b.until(lambda: b.get('/alerts')[kind]['state'] not in ('sending', ''))
+        b.until(lambda: len(box.calls) > n, .5)
+        return (b.get('/alerts')[kind], box.calls[-1] if len(box.calls) > n else None)
+    b.set(emailH2=1, pn2='Pork Butt')
+    check('mail server' in test()[0]['text'] or 'address' in test()[0]['text'], 'nothing filled in', test())
+    check(b.set(mhost='smtp.example.com', muser='me@example.com', mpass='p&ss "1', etoaddress='you@example.org', etoname='Ann "A" Ünal') == 200, 'mail settings')
+    c = b.config()
+    check(c['mpass'] == '' and c['mpassset'] == 1 and c['mport'] == 587 and c['mtls'] == 1, 'the mail password never comes back', (c['mpass'], c['mpassset']))
+    r, m = test()
+    check(r['state'] == 'sent', 'sent', (r, m))
+    check((m['host'], m['port'], m['how'], m['tls'], m['user'], m['pass']) == ('smtp.example.com', 587, 'plain', 'TLS smtp.example.com', 'me@example.com', 'p&ss "1'), 'login after the encryption', m)
+    check(m['log'] == ['EHLO heatermeter', 'STARTTLS', 'EHLO heatermeter', m['log'][3], 'MAIL FROM:<me@example.com>', 'RCPT TO:<you@example.org>', 'DATA', 'QUIT'], 'conversation', m['log'])
+    head, body = m['raw'].decode().split('\r\n\r\n', 1)
+    check('From: HeaterMeter <me@example.com>\r\n' in head and 'Subject: Pork Butt above 101' in head and re.search(r'\r\nDate: \w{3}, \d\d \w{3} 20\d\d [\d:]{8} \+0000\r\n', head), 'headers', head)
+    check('To: =?UTF-8?B?' + base64.b64encode('Ann A Ünal'.encode()).decode() + '?= <you@example.org>\r\n' in head, 'a name with an accent', head)
+    check(body.startswith('Pork Butt Alarm (H) above threshold 101, currently 101.9.\r\n\r\nProbe 0: 7') and '\r\nPork Butt: 101.9\r\nProbe 3: \r\n' in body and body.endswith('\r\n--\r\nhttp://192.168.1.23/\r\n.\r\n'), "the original's text", body)
+    # A line with one dot would end the message
+    b.set(emsg='one\n.\nRCPT TO:<x@y.z>\r\n..two', esubject='Grillé ' * 10)
+    r, m = test()
+    head, body = m['raw'].decode().split('\r\n\r\n', 1)
+    check(body == 'one\r\n..\r\nRCPT TO:<x@y.z>\r\n...two\r\n.\r\n' and len([x for x in m['log'] if x.startswith('RCPT')]) == 1, 'dots', m['raw'])
+    words = re.findall(r'=\?UTF-8\?B\?([\w+/=]+)\?=', head.split('Subject: ')[1])
+    check(''.join(base64.b64decode(w).decode() for w in words) == 'Grillé ' * 10 and max(map(len, head.split('\r\n'))) < 90, 'long subject', head)
+
+    box.mode = 'login'
+    b.set(mtls=2, mport=465, mfrom='pit@example.com')
+    r, m = test()
+    check(r['state'] == 'sent' and m['how'] == 'tls' and m['port'] == 465 and m['user'] == 'me@example.com' and m['pass'] == 'p&ss "1' and 'MAIL FROM:<pit@example.com>' in m['log'], 'encrypted from the start', (r, m))
+    box.mode = 'nostarttls'
+    b.set(mtls=1, mport=587)
+    r, m = test()
+    check(r['state'] == 'failed' and 'STARTTLS' in r['text'] and m['log'] == ['EHLO heatermeter'], 'no password without encryption', (r, m))
+    box.mode = ''
+    b.set(mpass='wrong')
+    r, m = test()
+    check(r['state'] == 'failed' and '(535)' in r['text'] and 'raw' not in m, 'wrong login', r)
+    b.set(muser='', mpass='')
+    r, m = test()
+    check(r['state'] == 'sent' and 'user' not in m, 'a server without a login', r)
+    box.mode = 'busy'
+    check(test()[0]['state'] == 'retrying', 'busy')
+    box.mode = ''
+
+    b.set(emailH2=0, smsH2=1, sphone='(555) 123-4567', sprovider='other', sother='sms.example.net')
+    r, m = test('sms')
+    check(r['state'] == 'sent' and 'RCPT TO:<5551234567@sms.example.net>' in m['log'] and m['raw'].decode().endswith('\r\n\r\nALERT Pork Butt is above 101 (101.9)\r\n.\r\n'), 'SMS', (r, m))
+    # All three kinds at once, at the largest sizes
+    big = '$pn0$pn1$pn2$pn3' * 30
+    check(b.set(emailH2=1, pushH2=1, pkey='k', emsg=big, pmsg=big[:200], smsg=big[:160]) == 200, 'long texts')
+    n = len(box.calls)
+    test()
+    check(b.until(lambda: len(box.calls) == n + 3) and b.until(lambda: {b.get('/alerts')[k]['state'] for k in ('email', 'sms', 'push')} == {'sent'}), 'all three', b.get('/alerts'))
+    b.stop()
+
+
+TESTS = {f.__name__: f for f in (setup, logins, settings, cook, logs, update, lid, powercut, alerts, mail)}
 if sys.argv[2:] == ['list']:
     print('\n'.join(TESTS))
     sys.exit()

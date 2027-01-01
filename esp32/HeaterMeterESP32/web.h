@@ -16,9 +16,6 @@ void webServerDoWork(void);
 // Call often from loop(), not holding the control lock
 void webDoWork(void);
 
-// Has webDoWork() call this too, holding the lock
-void webOnLoop(void (*f)(void));
-
 // Runs f(arg) in loop(), where the menu and serial commands also run, and waits for it.
 // For the web server's task. False if loop() didn't get to it.
 bool webRun(void (*f)(void *), void *arg);
@@ -60,6 +57,7 @@ struct WebRow
 } __attribute__((packed));
 #define ROW_NONE       (-32768) // no reading, or off
 #define ROW_MANUAL     (-32767) // manual mode
+#define CLOCK_IS_SET   1700000000 // time() is above this once the internet has told the time
 #define WEB_ROW_SECS   30
 #define WEB_ROWS       2880
 
