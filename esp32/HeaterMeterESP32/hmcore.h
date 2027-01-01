@@ -39,6 +39,11 @@ void silenceRingingAlarm(void);
 #define LIDPARAM_ACTIVE 2
 void storeLidParam(unsigned char idx, int val);
 
+// For web.cpp
+void hmcoreCommand(char *url);          // without the leading slash, in a buffer of at least 24 bytes
+void adjustSetPoint(int sp);            // a small step of the same cook
+unsigned char hmcoreLedConf(unsigned char led);
+
 extern GrillPid pid;
 extern I2cLcd lcd;
 

@@ -74,10 +74,14 @@ public:
   void sendHostInteract(HmMenuInteractiveTopic topic, button_t button);
   void hostMsgReceived(char* msg);
   void hostSplitLines(char* msg);
+  // Writes a screen for the network menu as up to 35 characters: number,line 1,line 2
+  typedef void (*hostMenu_t)(int screen, button_t button, char *msg);
+  void setHostMenu(hostMenu_t f) { _hostMenu = f; }
   HmMenuSystemHostState getHostState(void) const { return _hostState; }
   void setHostStateOnline(void) { if (_hostState == HmMenuSystemHostState::OFFLINE) _hostState = HmMenuSystemHostState::ONLINE; }
   //void setHostState(HmMenuSystemHostState state) { _hostState = state; }
 private:
+  hostMenu_t _hostMenu;
   unsigned char _homeDisplayMode;
   unsigned char _hostMsgBuf[33];
   unsigned int _hostOpaque;

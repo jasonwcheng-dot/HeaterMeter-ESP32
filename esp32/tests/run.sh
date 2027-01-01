@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests the ESP32 firmware on a PC. Needs bash, g++ and timeout (GNU coreutils).
+# Tests the ESP32 firmware on a PC. Needs bash, g++, timeout (GNU coreutils) and Python 3.
 set -e
 cd "$(dirname "$0")"
 SKETCH=../HeaterMeterESP32
@@ -27,10 +27,10 @@ P2=$!
 # unsigned long has 32 bits on the ESP32 but 64 on a PC, which would hide a mistake when the clock
 # goes back to 0. These two use a copy with the ESP32's size.
 mkdir "$OUT/sketch32"
-cp -r $SKETCH/*.{cpp,h} fake hardware.cpp faults.cpp board.h "$OUT/sketch32"
+cp -r $SKETCH/*.{cpp,h} fake hardware.cpp faults.cpp websim.cpp board.h "$OUT/sketch32"
 sed -i 's/unsigned long\b/uint32_t/g; s/\b\([0-9]\+\)UL\b/\1U/g' "$OUT"/sketch32/{*,fake/*}.{cpp,h}
-(cd "$OUT/sketch32" && mkdir o && ls *.cpp fake/fake.cpp | xargs -P 4 -I{} bash -c 'g++ '"$FLAGS"' -funsigned-char -I. -Ifake -c {} -o o/$(basename {}).o'
-  for t in hardware faults; do g++ $FLAGS $(ls o/*.o | grep -v "o/hardware\|o/faults") o/$t.cpp.o -o "$OUT/$t"; done) &
+(cd "$OUT/sketch32" && mkdir o && ls *.cpp fake/*.cpp | xargs -P 4 -I{} bash -c 'g++ '"$FLAGS"' -funsigned-char -I. -Ifake -c {} -o o/$(basename {}).o'
+  for t in hardware faults websim; do g++ $FLAGS $(ls o/*.o | grep -v "o/hardware\|o/faults\|o/websim") o/$t.cpp.o -lpthread -o "$OUT/$t"; done) &
 P3=$!
 wait $P1; wait $P2; wait $P3
 
@@ -56,3 +56,9 @@ echo "== Blower, servo and safety stops"
 group() { for t in ${1//,/ }; do timeout 120 "$OUT/faults" "$t" "$OUT/flash-$1" || return 1; done; }
 export -f group; export OUT
 "$OUT/faults" list | xargs -P 4 -I{} bash -c 'group {}'
+
+echo "== Web server and Wi-Fi"
+python3 ../web/build.py --check
+web() { timeout 120 python3 web.py "$OUT/websim" "$1"; }
+export -f web
+python3 web.py "$OUT/websim" list | xargs -P 4 -I{} bash -c 'web {}'

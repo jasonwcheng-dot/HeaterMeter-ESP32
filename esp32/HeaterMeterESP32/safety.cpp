@@ -73,6 +73,7 @@ static bool dropped;
 static float dropFrom, dropLowest;
 static unsigned int dropSecs;
 static bool resumeChecked;
+static bool updating;
 
 static void save(void)
 {
@@ -349,9 +350,14 @@ void safetyDoWork(void)
   setFault(FAULT_STALLED, out & OUTFAULT_STALLED);
 }
 
+void safetyUpdating(bool on)
+{
+  updating = on;
+}
+
 bool safetyBlocksOutput(void)
 {
-  return faults & STOPS_OUTPUT;
+  return updating || (faults & STOPS_OUTPUT);
 }
 
 bool safetyHasFault(SafetyFault fault)
@@ -442,13 +448,19 @@ static const struct { char line1[17]; char line2[17]; } TEXT[FAULT_COUNT] = {
 #define NEEDS_BUTTON (FBIT(FAULT_OVER_TEMP) | FBIT(FAULT_CRASHES) | FBIT(FAULT_NO_RESPONSE) \
   | FBIT(FAULT_PIT_DROP) | FBIT(FAULT_PIT_COOLED) | FBIT(FAULT_BLOWER) | FBIT(FAULT_SERVO))
 
-bool safetyText(char *line1, char *line2)
+bool safetyNeedsButton(void)
+{
+  const unsigned int shown = shownFaults();
+  return shown & -shown & NEEDS_BUTTON; // the lowest bit is the one shown
+}
+
+bool safetyText(char *line1, char *line2, bool mayPrompt)
 {
   const unsigned int shown = shownFaults();
   for (unsigned char i = 0; i < FAULT_COUNT; ++i)
     if (shown & FBIT(i))
     {
-      const bool prompt = (FBIT(i) & NEEDS_BUTTON) && seconds % 4 >= 2;
+      const bool prompt = mayPrompt && (FBIT(i) & NEEDS_BUTTON) && seconds % 4 >= 2;
       snprintf(line1, 17, "%-16s", TEXT[i].line1);
       snprintf(line2, 17, "%-16s", prompt ? "Press to restart" : TEXT[i].line2);
       return true;
@@ -473,7 +485,7 @@ void safetyReport(void)
   Serial_csv();
   SerialX.print(line1);
   Serial_csv();
-  SerialX.print((int)lround(fromC(config.limitC[isThermocouple()])), DEC);
+  SerialX.print(safetyPitLimit(), DEC);
   Serial_csv();
   SerialX.print(config.responseMins, DEC);
   Serial_csv();
@@ -496,6 +508,16 @@ void safetyStoreParam(unsigned char idx, int val)
   else if (idx == 1)
     config.responseMins = constrain(val, 5, 120);
   save();
+}
+
+int safetyPitLimit(void)
+{
+  return lround(fromC(config.limitC[isThermocouple()]));
+}
+
+int safetyResponseMinutes(void)
+{
+  return config.responseMins;
 }
 
 int safetySetPointMax(void)

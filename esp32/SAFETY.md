@@ -54,4 +54,7 @@ None of these have been done yet. Do them on a bench, away from any fire, in thi
 6. **Faults.** Unplug the pit probe, unplug the blower, hold the servo, block the blower, and short pin 5 to 4, 3 to 4, then 3 to 5. Each must end as in the tables above.
 7. **Chargers.** With a good charger and the largest blower at full speed, check that `HMOU` shows more than 13.5V for the 15V supply. Then try a 5V-only charger and a 20W one.
 8. **Power cut** during a simulated cook.
-9. **First cook**, attended the whole time.
+9. **Wi-Fi.** With a resistor as the load, run the blower at 50% and watch GPIO 14 and the blower voltage while you save a 24-hour log, change settings, search for networks, log in and load the page from several phones. The heartbeat must never pause long enough to stop the blower.
+10. **Router.** Switch the router off and on during a simulated cook. The cook must go on, and the page must come back.
+11. **Firmware update** with the setpoint Off. Then try one that is cut off halfway: the old version must still start.
+12. **First cook**, attended the whole time.

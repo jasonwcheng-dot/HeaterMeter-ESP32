@@ -142,7 +142,7 @@ static std::map<std::string, std::function<void()>> tests = {
   {"servodraws", [] { cookAt(100); run(5000); board.blower = false; board.servoIdle = 0.024; run(20000); CHECK(safetyHasFault(FAULT_NO_BLOWER)); } },
   {"smallblower", [] { board.blowerAmps = 0.09; cookAt(100); send("/set?sp=-5"); run(60000); CHECK(!safetyIsSounding()); send("/set?fn=10"); run(60000); CHECK(!safetyIsSounding()); } },
   {"serialflood", [] { // no room to answer: wait with the command, not with the blower
-    cookAt(100); Serial.room = 100; Serial.in = "/set?sp=-20\n"; run(3000); CHECK(!pid.isManualOutputMode()); Serial.room = 4096; run(100); CHECK(pid.isManualOutputMode()); for (int i = 0; i < 20; ++i) Serial.in += "/config\n"; unsigned long t = until([] { return Serial.in.empty(); }, 1000); CHECK(t >= 19 && t < 100); } },
+    cookAt(100); Serial.room = 100; Serial.in = "/set?sp=-20\n"; run(3000); CHECK(!pid.isManualOutputMode()); Serial.room = 8192; run(100); CHECK(pid.isManualOutputMode()); for (int i = 0; i < 20; ++i) Serial.in += "/config\n"; unsigned long t = until([] { return Serial.in.empty(); }, 1000); CHECK(t >= 19 && t < 100); } },
   {"random", [] { // faults at random, one after another and on top of each other
     for (int seed = 1; seed <= 3; ++seed) {
       srand(seed); if (seed == 1) { boot(); plug(0, 200); } bool lost = false; unsigned long lostAt = 0; int late = 0, wrong = 0;

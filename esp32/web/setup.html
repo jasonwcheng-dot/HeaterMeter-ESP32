@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Set up HeaterMeter</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="style.css">
+<style>main{max-width:520px}.row input{width:100%}#go{width:100%;min-height:48px}</style></head><body>
+<main>
+<h1>Set up HeaterMeter</h1>
+<form id="form">
+<h2>Your Wi-Fi network</h2>
+<div class="list" id="nets"><div class="row off">Searching…</div></div>
+<p class="note"><button class="btn" type="button" id="scan">Search again</button></p>
+<div class="list">
+<label class="row"><span class="lab">Network name</span><span class="vals"><input id="ssid" maxlength="32" autocapitalize="off" autocorrect="off" required></span></label>
+<label class="row"><span class="lab">Wi-Fi password<small>Leave empty if the network has none</small></span><span class="vals"><input id="pass" type="password" maxlength="63" autocomplete="off"></span></label>
+</div>
+<h2>Password for the HeaterMeter</h2>
+<p class="note" id="pwnote">Anyone on your network can look at the temperatures. Changing them needs this password. Don’t use your Wi-Fi password.</p>
+<div class="list"><label class="row"><span class="lab">New password<small>At least 8 characters</small></span><span class="vals"><input id="pw" type="password" minlength="8" maxlength="64" autocomplete="new-password" required></span></label></div>
+<p class="note"><label><input type="checkbox" id="see"> Show passwords</label></p>
+<p><button class="btn go" id="go">Connect</button></p>
+</form>
+<p id="result" class="card" role="status" style="padding:16px" hidden></p>
+</main>
+<script>
+const $ = id => document.getElementById(id), say = t => { $('result').hidden = false; $('result').textContent = t; $('result').scrollIntoView({ block: 'nearest' }); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const call = async (path, o) => { const r = await fetch(path, o && { method: 'POST', headers: { 'X-HeaterMeter': '1' }, body: new URLSearchParams(o).toString() }); if (!r.ok) throw Object.assign(Error(await r.text()), { status: r.status }); return r; };
+const SECURITY = { Open: 0, WEP: 1, WPA: 2, WPA2: 3 }; let chosen = null;
+async function scan() {
+  $('nets').innerHTML = '<div class="row off">Searching…</div>';
+  try {
+    for (let i = 0; i < 20; i++) {
+      const r = await call('/scan'); if (r.status != 200) { await wait(1000); continue; }
+      const seen = {}; for (const n of (await r.json()).sort((a, b) => b.q - a.q)) seen[n.ssid] ??= n;
+      const list = Object.values(seen); $('nets').innerHTML = list.length ? '' : '<div class="row off">None found. Type its name below</div>';
+      for (const n of list) { const b = document.createElement('button'), l = document.createElement('span'), s = document.createElement('small'); b.type = 'button'; b.className = 'row net'; l.className = 'lab'; l.textContent = n.ssid; s.textContent = (n.sec == 'Open' ? 'No password' : n.sec) + ' · Signal ' + n.q + '%'; l.append(s); b.append(l); b.onclick = () => { chosen = n; $('ssid').value = n.ssid; $('pass').focus(); }; $('nets').append(b); }
+      return;
+    }
+  } catch {}
+  $('nets').innerHTML = '<div class="row off">The search failed. Try again, or type the name below</div>';
+}
+$('scan').onclick = scan; $('see').onchange = e => $('pass').type = $('pw').type = e.target.checked ? 'text' : 'password';
+$('form').onsubmit = async e => {
+  e.preventDefault(); const ssid = $('ssid').value, pass = $('pass').value, n = chosen?.ssid == ssid ? chosen : null;
+  const sec = pass == '' ? 0 : n && n.sec != 'Open' ? SECURITY[n.sec] : 3;
+  if (n && n.sec != 'Open' && pass == '') { say('This network needs its password'); return $('pass').focus(); }
+  if (sec >= 2 && pass.length < 8) { say('A Wi-Fi password has at least 8 characters'); return $('pass').focus(); }
+  $('go').disabled = true; say('Connecting to ' + ssid + '…');
+  try {
+    if ($('pw').value) await call('/password', { password: $('pw').value });
+    await call('/wifi', { mode: 1, ssid, pass, sec });
+    for (let i = 0; i < 45; i++) {
+      await wait(1000); let w; try { w = (await (await call('/status')).json()).wifi; } catch { continue; } // the phone may drop out for a moment
+      if (w.join == 'ok') { $('form').hidden = true; return say(`Done. Put your phone back on ${ssid} and open http://heatermeter.local. If that doesn’t work, open http://${w.ip}`); }
+      if (w.join == 'notfound') throw Object.assign(Error(ssid + ' wasn’t found. It has to be a 2.4 GHz network'), { status: 1 });
+      if (w.join == 'failed') throw Object.assign(Error('Couldn’t join ' + ssid + '. Check its password'), { status: 1 });
+    }
+    say('This phone lost the HeaterMeter. Its screen shows an address once it has connected.');
+  } catch (x) { say(x.status ? x.message : 'The HeaterMeter did not answer. Are you still on its network?'); }
+  $('go').disabled = false;
+};
+call('/status').then(r => r.json()).then(o => { if (o.pw) { $('pw').required = false; $('pwnote').textContent = 'It already has one. Leave this empty to keep it.'; } }).catch(() => {});
+scan();
+</script>
+</body></html>

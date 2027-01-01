@@ -262,6 +262,8 @@ public:
   boolean isDisabled(void) const { return _pidMode == PIDMODE_OFF; }
   void setPidMode(unsigned char mode);
   unsigned char getPidMode(void) const { return _pidMode; }
+  // Last PID calculation, by PIDP, PIDI or PIDD
+  float getPidCurrent(unsigned char idx) const { return _pidCurrent[idx]; }
   // Current fan speed output in percent
   unsigned char getFanPct(void) const { return _fanPct; };
   unsigned char getServoPct(void) const { return _servoPct; };

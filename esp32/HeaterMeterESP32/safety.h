@@ -52,7 +52,10 @@ void safetyCookChanged(void);
 // A warning should sound and take over the screen
 bool safetyIsSounding(void);
 // Two lines of 16 characters. False if nothing is wrong.
-bool safetyText(char *line1, char *line2);
+// With prompt, the second line sometimes says to press a button.
+bool safetyText(char *line1, char *line2, bool prompt = true);
+// What safetyText() shows is waiting for a button
+bool safetyNeedsButton(void);
 
 // Serial commands and reports
 void safetyReport(void);
@@ -60,6 +63,11 @@ void safetyReportIfChanged(void);
 // 0: highest pit temperature, in the current units. 1: minutes at full output without a rise.
 void safetyStoreParam(unsigned char idx, int val);
 
+// Updating the firmware: keep the outputs off until the restart
+void safetyUpdating(bool on);
+
+int safetyPitLimit(void); // in the current units
+int safetyResponseMinutes(void);
 // Highest set temperature allowed, in the current units
 int safetySetPointMax(void);
 

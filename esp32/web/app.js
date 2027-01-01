@@ -4,13 +4,14 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const pref = (k, v) => { try { return v === undefined ? localStorage['hm.' + k] : localStorage['hm.' + k] = v; } catch { return undefined; } };
 const page = $('#page');
-let st = null, hist = [], admin = true, view = null, pidOn = false, lastSeen = 0, range = null, dirty = {}, peaks = null;
+let st = null, hist = [], admin = !!api.sample, showing = 0, files = [], view = null, pidOn = false, lastSeen = 0, range = null, dirty = {}, peaks = null;
 
 // ---------- small helpers
 const time = (d, sec) => new Date(d).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', ...(sec && { second: '2-digit' }) });
 function timer(s, sec) { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return [h && h + 'h', m && m + 'm', sec && s % 60 && s % 60 + 's'].filter(Boolean).join(' ') || (sec ? '0s' : '0m'); }
 const SP = /^(o(ff)?|-?\d+(\.\d+)?\s*[%fc]?)$/i, SPMSG = 'Enter a temperature, a percentage such as 40%, or Off';
-const oops = () => toast('The HeaterMeter did not answer. Nothing was changed');
+const spBad = v => !SP.test(v.trim()) ? SPMSG : st.max && !/^[-o]|%$/i.test(v.trim()) && parseFloat(v) > st.max && !/[cf]$/i.test(v.trim()) ? `The highest temperature allowed is ${st.max}${deg()}` : '';
+const oops = e => { toast(e?.status ? e.message : 'The HeaterMeter did not answer. Nothing was changed'); if (e?.status == 401) { admin = false; paint(); } };
 const send = o => api.set(o).catch(oops);
 let toastT; function toast(t) { const e = $('#toast'); e.textContent = t; e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => e.hidden = true, 3200); }
 function ask(title, text, acts, body = '', d = $('#dlg')) { // the first action is Cancel, also for Escape. Enter runs the last
@@ -37,11 +38,11 @@ const visible = s => s.col < 6 ? s.k == 'set' || shown.has(s.k) : ({ out: [1], f
 const val = (r, s) => s.k == 'set' ? (r[1] > 0 ? r[1] : null) : s.col >= 6 ? Math.max(0, r[s.col]) : r[s.col];
 let geo = null, overGeo = null;
 function full() { const h = +(pref('range') || 0), b = hist.length ? hist[hist.length - 1][0] : Date.now() / 1000, a = hist.length ? hist[0][0] : b - 60; return h ? [b - h * 3600, b] : [a, Math.max(b, a + 60)]; }
-function plot(cv, a, b, big) {
+function plot(cv, a, b, big, data = hist) {
   const w = cv.clientWidth, h = cv.clientHeight, dpr = devicePixelRatio || 1, g = cv.getContext('2d');
   if (!w) return null;
   cv.width = w * dpr; cv.height = h * dpr; g.scale(dpr, dpr); g.font = '12px -apple-system,system-ui,sans-serif';
-  const L = big ? 40 : 4, r0 = w - (big ? 44 : 4), T = 8, B = h - (big ? 26 : 20), rows = hist.filter(r => r[0] >= a - 60 && r[0] <= b), temps = S.filter(s => s.col < 6 && visible(s));
+  const L = big ? 40 : 4, r0 = w - (big ? 44 : 4), T = 8, B = h - (big ? 26 : 20), rows = data.filter(r => r[0] >= a - 60 && r[0] <= b), temps = S.filter(s => s.col < 6 && visible(s));
   let lo = Infinity, hi = -Infinity; for (const r of rows) for (const s of temps) { const v = val(r, s); if (v != null) { lo = Math.min(lo, v); hi = Math.max(hi, v); } }
   if (lo == Infinity) { lo = 0; hi = 100; }
   const step = [1, 2, 5, 10, 25, 50, 100, 200, 500].find(x => (hi - lo) / x <= 6) || 1000; lo = Math.floor((lo - .5) / step) * step; hi = Math.ceil((hi + .5) / step) * step;
@@ -102,14 +103,14 @@ const navLink = (id, name) => `<a href="#${id}"><svg viewBox="0 0 24 24" aria-hi
 const RANGES = [['', 'Auto scale'], ['1', '1 hour'], ['6', '6 hours'], ['12', '12 hours'], ['24', '24 hours']], OUTS = [[0, 'Hide output'], [1, 'Show output'], [2, 'Show fan'], [3, 'Show servo'], [4, 'Show fan/servo']];
 const V = {};
 V.home = () => {
-  page.innerHTML = `<section id="top" aria-label="Temperatures">${FLAME}
+  page.innerHTML = `<div id="warn" role="alert" hidden></div><section id="top" aria-label="Temperatures">${FLAME}
     <div class="bar"><button id="lid" title="Tap to toggle lid mode"></button><span id="clock"></span></div>
     <div id="pit"><button class="edit" id="pn0"></button><div id="temp0">---</div><div id="ramp" hidden></div><div class="glass" id="pidbox" hidden></div>
       <div class="low"><div><button class="bell" id="bell0" hidden>${BELL}</button></div><div class="glass" id="setbox">Set <button class="edit" id="set">---</button></div></div></div>
     <button id="fan" class="glass" title="Show PID detail"><span id="fanc"></span><span id="fanf"></span><span id="fana"></span><span id="fanl"></span></button>
     <div id="probes">${[1, 2, 3].map(i => `<div class="probe glass" style="--c:var(--p${i})"><div class="who"><button class="sw" data-line="p${i}" aria-pressed="${shown.has('p' + i)}" aria-label="Show probe ${i} on the graph"></button><button class="edit" id="pn${i}"></button></div><div class="pt" id="temp${i}">-</div><div class="foot"><button class="bell" id="bell${i}" hidden>${BELL}</button><span id="dph${i}"></span></div></div>`).join('')}</div></section>
     <section id="graphs" class="card" aria-label="Temperature graph"><canvas id="graph" role="img" aria-label="Temperatures over time"></canvas><canvas id="over" role="img" aria-label="Whole cook. Drag across it to zoom, tap to reset"></canvas><div id="tip" hidden></div><div id="busy">Loading…</div></section>
-    <nav id="nav" aria-label="Pages">${admin ? '' : navLink('login', 'Login')}${navLink('alarms', 'Alarms')}${navLink('archive', 'Archive')}${navLink('config', 'Configuration')}</nav>
+    <nav id="nav" aria-label="Pages">${navLink('login', 'Login')}${navLink('alarms', 'Alarms')}${navLink('archive', 'Archive')}${navLink('config', 'Configuration')}</nav>
     <div id="opts"><select id="outsel" aria-label="Output on the graph">${opts(OUTS, outMode())}</select><select id="ranger" aria-label="Time range">${opts(RANGES, pref('range') || '')}</select></div>
     <div id="end"><span>Download <button id="png">Graph image</button><button id="csv">CSV data</button></span><a href="#lofi">Lo-fi Home</a></div>
     ${api.sample ? '<p class="sample">Preview with a simulated cook. No controller is connected.</p>' : ''}`;
@@ -120,19 +121,21 @@ V.home = () => {
   $('#setbox').onclick = e => { if (!$('#setbox input') && !$('#set').contains(e.target)) $('#set').click(); }; // the whole box is the button
   $('#setbox').onpointerdown = $('#setbox').onmousedown = e => { if ($('#setbox input') && e.target.tagName != 'INPUT') e.preventDefault(); }; // keeps the field open
  
-  $('#set').onclick = () => guard(() => edit($('#set'), st.set == null ? 'Off' : st.set <= 0 ? -st.set + '%' : st.set, 5, v => send({ sp: v.trim() }), v => SP.test(v.trim()) ? '' : SPMSG));
+  $('#set').onclick = () => guard(() => edit($('#set'), st.set == null ? 'Off' : st.set <= 0 ? -st.set + '%' : st.set, 5, v => send({ sp: v.trim() }), spBad));
   $$('[data-line]').forEach(b => b.onclick = () => { const k = b.dataset.line; shown.has(k) ? shown.delete(k) : shown.add(k); pref('lines', [...shown].join()); b.setAttribute('aria-pressed', shown.has(k)); draw(); });
   $('#outsel').onchange = e => { pref('out', e.target.value); draw(); };
   $('#ranger').onchange = e => { pref('range', e.target.value); range = null; draw(); };
   const g = $('#graph'); g.onpointermove = g.onpointerdown = tip; g.onpointerleave = () => $('#tip').hidden = true; overDrag($('#over'));
-  $('#csv').onclick = () => save('heatermeter.csv', 'data:text/csv,' + encodeURIComponent(csv(hist)));
+  $('#csv').onclick = () => save('heatermeter.csv', csv(hist));
   $('#png').onclick = () => { const c = $('#graph'), o = document.createElement('canvas'), x = o.getContext('2d'); o.width = c.width; o.height = c.height; x.fillStyle = color('--card'); x.fillRect(0, 0, o.width, o.height); x.drawImage(c, 0, 0); save('heatermeter.png', o.toDataURL('image/png')); };
   new ResizeObserver(draw).observe(g); paint();
   load();
 };
 const load = () => api.history().then(h => { hist = h; if ($('#busy')) $('#busy').hidden = true; draw(); }).catch(() => { if ($('#busy')) $('#busy').textContent = 'The graph could not be loaded'; });
-const csv = h => ['Time,Set,' + st.temps.map(t => '"' + t.n.replace(/"/g, '""') + '"').join() + ',Output,Fan,Servo', ...h.map(r => [new Date(r[0] * 1000).toISOString(), ...r.slice(1)].join())].join('\n');
-function save(name, url) { if (api.sample) return toast('Downloads work on the real controller, not in this preview'); const a = document.createElement('a'); a.href = url; a.download = name; a.click(); }
+const csv = (h, names = st.temps.map(t => t.n)) => ['Time,Set,' + names.map(n => '"' + n.replace(/"/g, '""') + '"').join() + ',Output,Fan,Servo', ...h.map(r => [new Date(r[0] * 1000).toISOString(), ...r.slice(1)].join())].join('\n');
+function save(name, what) { // text, a Blob or an address
+  if (api.sample) return toast('Downloads work on the real controller, not in this preview'); const url = what instanceof Blob || !/^data:/.test(what) ? URL.createObjectURL(what instanceof Blob ? what : new Blob([what], { type: 'text/csv' })) : what;
+  const a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000); }
 function guard(f) { admin ? f() : V.login(f); }
 function edit(btn, v, max, ok, no) { // no(value) says what is wrong with it
   const i = document.createElement('input'); i.value = v; i.maxLength = max; i.setAttribute('aria-label', 'New value'); btn.hidden = true; btn.after(i); i.focus(); i.select();
@@ -142,6 +145,8 @@ function edit(btn, v, max, ok, no) { // no(value) says what is wrong with it
 }
 function paint() {
   if (!st) return;
+  $$('a[href="#login"]').forEach(a => a.hidden = admin);
+  const w = $('#warn'); if (w) { w.hidden = !st.warn; if (st.warn) { const t = `<b>${esc(st.warn[0])}</b>${esc(st.warn[1])}${st.warn[2] ? '. Press a button on the HeaterMeter to restart' : ''}`; if (w.dataset.t != t) { w.dataset.t = t; w.innerHTML = t; } } }
   document.title = (st.temps[0].c != null && st.set != null ? `(${st.temps[0].c.toFixed(1)}${deg()} ${st.temps[0].n}) ` : '') + 'HeaterMeter';
   if (view == 'lofi') return lofi();
   if (view == 'config' || view == 'alarms') { st.temps.forEach((t, i) => { const e = $('#cur' + i); if (e) e.textContent = t.c == null ? 'Off' : t.c.toFixed(1) + deg(); }); return; }
@@ -176,7 +181,7 @@ function bind(done) { // collects changed fields, so that only those are sent
   dirty = {};
   page.oninput = page.onchange = e => { const k = e.target.dataset.k; if (!k) return; let v = e.target.type == 'checkbox' ? +e.target.checked : e.target.value; if (String(v) === String(cfg[k])) delete dirty[k]; else dirty[k] = v; done?.(k, v, e); };
 }
-const NUM = { pcr: [0, 1e6], po: [-99, 99], pid: [0, 1000], fflor: [0, 100], fmin: [0, 100], fmax: [0, 100], fsmax: [0, 100], smin: [40, 260], smax: [40, 260], sceil: [1, 100], lb: [0, 100], ld: [0, 3600], lo: [0, 100], pal: [-600, 600], ramptr: [0, 500], rampta: [0, 500] };
+const NUM = { pcr: [0, 1e6], po: [-99, 99], pid: [0, 1000], fflor: [0, 100], fmin: [0, 100], fmax: [0, 100], fsmax: [0, 100], smin: [40, 260], smax: [40, 260], sceil: [1, 100], lb: [0, 100], ld: [0, 3600], lo: [0, 100], pal: [-600, 600], otl: [90, 900], otm: [5, 120], ramptr: [0, 500], rampta: [0, 500] };
 const X10 = /^sm(in|ax)$/; // servo pulses are stored in tens of microseconds
 function bad(o) { // returns the first problem in a set of changes, as [setting, message]
   for (const k in o) {
@@ -196,7 +201,7 @@ function apply(o = dirty) {
   const no = bad(o); if (no) { $('#k-' + no[0])?.focus(); return toast(no[1]); }
   const from = view, out = {}; for (const k in o) out[k] = Object.keys(NUM).some(p => k.startsWith(p)) && !/^(pidk|sp)/.test(k) ? Number(o[k]) : o[k];
   page.inert = true; // no edits while saving, because the page is filled in again afterwards
-  api.set(out).then(() => { toast('Saved'); if (view != from) return; const y = scrollY; show(); $('#apply')?.focus({ preventScroll: true }); scrollTo(0, y); }).catch(oops).finally(() => page.inert = false);
+  api.set(out).then(() => { toast('Saved'); if (view != from) return; const y = scrollY; return show().then(() => { $('#apply')?.focus({ preventScroll: true }); scrollTo(0, y); }); }).catch(oops).finally(() => page.inert = false);
 }
 // The original /set address: fn=min,max,... and so on. A blank item is left unchanged.
 const GROUPS = { lb: ['lb', 'lbn', 'le0', 'le1', 'le2'], ld: ['lo', 'ld'], po: ['po0', 'po1', 'po2', 'po3'], al: [0, 1, 2, 3].flatMap(i => ['pall' + i, 'palh' + i]), fn: ['fmin', 'fmax', 'smin', 'smax', 'oflag', 'fsmax', 'fflor', 'sceil'] };
@@ -210,7 +215,7 @@ function toUrl(d) {
   if (o.sp && !/[CF]$/.test(o.sp)) o.u = cfg.u; // Off, %, ADC and Ohm don't show °F or °C, so the link names it
   const q = ['u', 'pn0', 'pn1', 'pn2', 'pn3', 'sp', 'pidp', 'pidi', 'pidd', 'lm_lidtrack_enabled'].filter(k => k in o).map(k => k + '=' + encodeURIComponent(o[k]));
   for (const g in GROUPS) { const v = GROUPS[g].map(k => k in o ? encodeURIComponent(o[k]) : ''); if (v.some(x => x !== '')) q.push(g + '=' + v.join().replace(/,+$/, '')); }
-  return q.length ? 'set?' + q.sort().join('&') : '';
+  return q.length ? '#set?' + q.sort().join('&') : '';
 }
 function fromUrl(text) { // null when a setting is not known
   const o = {}, track = +cfg.lm_lid_method == 2 && !/lm_lidtrack_enabled=/.test(text); // only lm_lidtrack_enabled turns LidTrack off
@@ -230,20 +235,20 @@ function fromUrl(text) { // null when a setting is not known
   return o;
 }
 const saveBar = (more = '') => `<div id="save">${more}<button class="btn" id="undo">Reset to current</button><button class="btn go" id="apply">Save &amp; Apply</button></div>`;
-const saveBind = () => { $('#undo').onclick = () => { const y = scrollY; show(); scrollTo(0, y); toast('Back to the saved settings'); }; $('#apply').onclick = () => apply(); };
+const saveBind = () => { $('#undo').onclick = async () => { const y = scrollY; await show(); scrollTo(0, y); toast('Back to the saved settings'); }; $('#apply').onclick = () => apply(); };
 
 V.alarms = () => {
   const ACT = [[0, 'Ring'], [1, 'Silence'], [2, 'Disable']];
   const line = (i, h, key) => { const t = h == 'H' ? 'High' : 'Low', k = key + i, on = cfg[k] > 0; return `<div class="al"><b>${t}</b><div class="thr"><input type="checkbox" role="switch" data-en="${k}" aria-label="${t} alarm on"${on ? ' checked' : ''}><input class="n" inputmode="decimal" data-th="${k}" id="k-${k}" value="${Math.abs(cfg[k])}" aria-label="${t} threshold"><span class="u">${deg()}</span></div>
-    ${[['email', 'Email'], ['sms', 'SMS'], ['push', 'Push']].map(([p, n]) => `<label><span class="t">${n}</span>${chk(p + h + i, n)}</label>`).join('')}
-    <label><span class="t">Setpoint ${deg()}</span>${inp('sp' + h + i, { n: 1, max: 4, l: 'Setpoint' })}</label><label><span class="t">Action</span>${sel('ra' + h + i, ACT, 'Action')}</label><button class="btn" data-test="${i}${h}">Test</button></div>`; };
-  page.innerHTML = `<h1>Alarms</h1><p class="note">Select the types of notifications to receive when an alarm is triggered. Switch an alarm on beside its threshold. Save &amp; Apply before testing.</p>
+    ${[['email', 'Email'], ['sms', 'SMS'], ['push', 'Push']].map(([p, n]) => `<label><span class="t">${n}</span>${chk(p + h + i, n, 1)}</label>`).join('')}
+    <label><span class="t">Setpoint ${deg()}</span>${inp('sp' + h + i, { n: 1, max: 4, l: 'Setpoint' })}</label><label><span class="t">Action</span>${sel('ra' + h + i, ACT, 'Action')}</label><button class="btn" data-test="${i}${h}"${api.sample ? '' : ' hidden'}>Test</button></div>`; };
+  page.innerHTML = `<h1>Alarms</h1><p class="note">Switch an alarm on beside its threshold. It sounds on the HeaterMeter and shows on this page. It can also change the setpoint. Email, SMS and push messages aren’t available yet.</p>
     <div style="display:grid;gap:14px">${[0, 1, 2, 3].map(i => `<div class="card" style="overflow:hidden"><div class="head" style="--c:var(--p${i})">${esc(cfg['pn' + i])}<span id="cur${i}"></span></div>
       <div class="al cols"><span></span><span>Threshold</span><span>Email</span><span>SMS</span><span>Push</span><span title="Change Pit setpoint on alarm">Set ${deg()}</span><span>Action</span><span></span></div>${line(i, 'L', 'pall')}${line(i, 'H', 'palh')}</div>`).join('')}</div>
     ${sec('Ramp Mode', row('Ramp mode enabled', chk('ramp', 'Ramp mode enabled')) + row('Watch probes', [1, 2, 3].map(i => `<label style="display:flex;align-items:center;gap:8px">${esc(cfg['pn' + i])}<input type="checkbox" role="switch" data-watch="${i}"${cfg.rampwatch.includes(i) ? ' checked' : ''}></label>`).join(''), '', 'watch') + row('Trigger temperature', inp('ramptrigger', { n: 1, u: deg(), l: 'Trigger temperature' })) + row('Target temperature', inp('ramptarget', { n: 1, u: deg(), l: 'Target temperature' })), 'Lowers the setpoint between a food probe’s trigger and target temperatures until both the watched probe and the setpoint meet at the target temperature. If several probes are watched, their values are averaged. Manually changing the setpoint turns ramp mode off.')}
-    ${sec('Email Notifications', row('Recipient name', inp('etoname', { l: 'Recipient name' }), 'Optional') + row('To email address', inp('etoaddress', { type: 'email', l: 'To email address' })) + row('Subject', inp('esubject', { l: 'Subject' })) + `<div class="row"><div class="lab" style="flex-basis:100%">Message</div><textarea data-k="emsg" aria-label="Message">${esc(cfg.emsg)}</textarea></div>`, 'Email works only after an outgoing mail server is set up.')}
-    ${sec('SMS Notifications', row('Phone number', inp('sphone', { type: 'tel', l: 'Phone number' })) + row('Provider', sel('sprovider', SMS, 'Provider')) + row('Other provider', inp('sother', { l: 'Other provider' }), '', 'other') + row('Message', inp('smsg', { l: 'Message' })), 'SMS is sent through the same mail server, using your phone company’s email address.')}
-    ${sec('Push Notifications', row('Push provider', sel('pprovider', [['pushbullet', 'Pushbullet'], ['pushover', 'Pushover']], 'Push provider')) + `<div data-p="pushbullet">${row('Access token', inp('pkey', { type: 'password', l: 'Access token' }))}${row('Message title', inp('ptitle', { l: 'Message title' }))}</div><div data-p="pushover">${row('User key', inp('puser', { l: 'User key' }))}${row('Application API token/key', inp('ptoken', { type: 'password', l: 'Application token' }))}${row('Alert sound', sel('psound', SOUNDS, 'Alert sound'))}</div>` + row('Message body', inp('pmsg', { l: 'Message body' })), '<a href="https://www.pushbullet.com">Pushbullet</a> and <a href="https://www.pushover.net">Pushover</a> send notifications to phones, tablets and computers.')}${saveBar()}`;
+    <fieldset disabled>${sec('Email Notifications', row('Recipient name', inp('etoname', { l: 'Recipient name' }), 'Optional') + row('To email address', inp('etoaddress', { type: 'email', l: 'To email address' })) + row('Subject', inp('esubject', { l: 'Subject' })) + `<div class="row"><div class="lab" style="flex-basis:100%">Message</div><textarea data-k="emsg" aria-label="Message">${esc(cfg.emsg)}</textarea></div>`, 'Not available yet.')}
+    ${sec('SMS Notifications', row('Phone number', inp('sphone', { type: 'tel', l: 'Phone number' })) + row('Provider', sel('sprovider', SMS, 'Provider')) + row('Other provider', inp('sother', { l: 'Other provider' }), '', 'other') + row('Message', inp('smsg', { l: 'Message' })), 'Not available yet.')}
+    ${sec('Push Notifications', row('Push provider', sel('pprovider', [['pushbullet', 'Pushbullet'], ['pushover', 'Pushover']], 'Push provider')) + `<div data-p="pushbullet">${row('Access token', inp('pkey', { type: 'password', l: 'Access token' }))}${row('Message title', inp('ptitle', { l: 'Message title' }))}</div><div data-p="pushover">${row('User key', inp('puser', { l: 'User key' }))}${row('Application API token/key', inp('ptoken', { type: 'password', l: 'Application token' }))}${row('Alert sound', sel('psound', SOUNDS, 'Alert sound'))}</div>` + row('Message body', inp('pmsg', { l: 'Message body' })), 'Not available yet.')}</fieldset>${saveBar()}`;
   const sync = () => { const v = k => dirty[k] ?? cfg[k]; $('#other').hidden = v('sprovider') != 'other'; $$('[data-p]').forEach(e => e.hidden = e.dataset.p != v('pprovider')); $('#watch').hidden = !+v('ramp'); };
   bind((k, v, e) => sync());
   const th = k => { const v = $(`[data-th=${k}]`).value.trim(), n = v === '' || isNaN(v) ? v : ($(`[data-en=${k}]`).checked ? 1 : -1) * Math.abs(v); if (n === cfg[k]) delete dirty[k]; else dirty[k] = n; };
@@ -257,34 +262,36 @@ V.config = () => {
   const o = cfg.sp, u = o == 'O' ? 'O' : o[0] == '-' ? '%' : o.slice(-1), num = o == 'O' ? '' : o.replace(/[^\d.]/g, '');
   const pre = i => { const x = COEFFS.findIndex(c => c.k.every((v, n) => Math.abs(v - cfg['pc' + 'abc'[n] + i]) / v < 1e-6)); return x < 0 ? 'x' : x; };
   const probe = i => `<div class="card" style="overflow:hidden"><div class="head" style="--c:var(--p${i})">Probe ${i}<span id="cur${i}"></span></div><div class="list" style="border-radius:0">
-    ${row('Name', inp('pn' + i, { max: 12, l: 'Name' }))}${row('Type', sel('pt' + i, [[0, 'Disabled'], [1, 'Thermistor'], [2, 'RF12 Wireless', 1], [3, 'Thermocouple']], 'Type'))}
+    ${row('Name', inp('pn' + i, { max: 12, l: 'Name' }))}${row('Type', sel('pt' + i, [[0, 'Disabled'], [1, 'Thermistor'], [2, 'RF12 Wireless', 1], [3, 'Thermocouple', i > 0]], 'Type'))}
     <div data-show="${i}:1">${row('Preset', `<select id="pre${i}" data-pre="${i}" aria-label="Preset">${opts([...COEFFS.map((c, n) => [n, c.n]), ['x', 'Custom']], pre(i))}</select>`, `<span id="pred${i}"></span> <a href="https://github.com/CapnBry/HeaterMeter/wiki/HeaterMeter-Probes">More presets</a>`)}</div>
     <div data-show="${i}:c">${['a', 'b', 'c'].map(c => row(c.toUpperCase(), inp('pc' + c + i, { l: 'Coefficient ' + c.toUpperCase() }))).join('')}</div>
-    <div data-show="${i}:13">${row(`<span id="res${i}">Resist</span>`, inp('pcr' + i, { n: 1, max: 6, l: 'Resistor or mV/C' }))}${row('Offset', inp('po' + i, { n: 1, max: 4, l: 'Offset', u: deg() }))}</div></div></div>`;
+    <div data-show="${i}:1">${row('Resist', inp('pcr' + i, { n: 1, max: 6, l: 'Resistor' }))}</div><div data-show="${i}:13">${row('Offset', inp('po' + i, { n: 1, max: 4, l: 'Offset', u: deg() }))}</div></div></div>`;
   page.innerHTML = `<h1>Configuration</h1><p class="note">Adjust the settings of the HeaterMeter. You can store a configuration by bookmarking the full configuration link at the end. The link leaves out the API key. <a href="https://github.com/CapnBry/HeaterMeter/wiki/Configuration-WebUI-Documentation">Help</a></p>
     <h2>Probe Setup</h2><div class="quad">${[0, 1, 2, 3].map(probe).join('')}</div>
     ${sec('PID Output Parameters', row('Proportional', inp('pidp', { n: 1, l: 'Proportional' })) + row('Integral', inp('pidi', { n: 1, l: 'Integral' })) + row('Derivative', inp('pidd', { n: 1, l: 'Derivative' })))}<div style="height:12px"></div>
     <div class="list">${row('Fan output', sel('oflag4', [[0, 'Pulse'], [16, 'Voltage']], 'Fan output')) + row('Fan on above', inp('fflor', { n: 1, u: '%', l: 'Fan on above' })) + row('Fan min', inp('fmin', { n: 1, u: '%', l: 'Fan min' })) + row('Fan max', inp('fmax', { n: 1, u: '%', l: 'Fan max' })) + row('Fan startup max', inp('fsmax', { n: 1, u: '%', l: 'Fan startup max' })) + row('Invert fan output', chk('oflag0', 'Invert fan output'), 'Decrease fan as output increases')}</div><div style="height:12px"></div>
     <div class="list">${row('Servo closed', `<input class="n" inputmode="numeric" data-x10="smin" id="k-smin" value="${cfg.smin * 10}" aria-label="Servo closed"><span class="u">µs</span>`, 'Pulse duration') + row('Servo open', `<input class="n" inputmode="numeric" data-x10="smax" id="k-smax" value="${cfg.smax * 10}" aria-label="Servo open"><span class="u">µs</span>`, 'Pulse duration') + row('Servo fully open at', inp('sceil', { n: 1, u: '%', l: 'Servo fully open at' })) + row('Invert servo output', chk('oflag1', 'Invert servo output'), 'Close servo as output increases') + row('A/C input line noise filter', sel('oflag5', [[0, 'Off'], [32, '50Hz'], [64, '60Hz']], 'Line noise filter'))}</div>
     ${sec('LCD / LED Display', row('Backlight', inp('lb', { n: 1, u: '%', l: 'Backlight' })) + row('Home screen', sel('lbn', [[255, '2-line Home'], [254, '4-line Home'], ...[0, 1, 2, 3].map(i => [i, 'Large Home: Probe ' + i])], 'Home screen')) + [0, 1, 2].map(i => row(`<span class="off">LED ${i + 1}</span>`, `<label class="off" style="display:flex;align-items:center;gap:8px">Invert ${chk('lei' + i, 'Invert LED ' + (i + 1), 1)}</label>` + sel('le' + i, LED_USES, 'LED ' + (i + 1), 1), 'Not fitted on the ESP32 board')).join(''))}
-    ${sec('Lid Open Detection', row('Method', sel('lm_lid_method', [[0, 'None'], [1, 'Threshold'], [2, 'LidTrack']], 'Method')) + row('Maximum', inp('ld', { n: 1, max: 4, u: 'sec', l: 'Maximum seconds' }), 'Or until the temperature returns to normal<span id="lt"> LidTrack works best with a longer time, such as 600 seconds.</span>') + row('Activate at', inp('lo', { n: 1, max: 3, u: '% below setpoint', l: 'Percent below setpoint' }), '', 'lorow'))}
+    ${sec('Lid Open Detection', row('Method', sel('lm_lid_method', [[0, 'None'], [1, 'Threshold'], [2, 'LidTrack (not available yet)', 1]], 'Method')) + row('Maximum', inp('ld', { n: 1, max: 4, u: 'sec', l: 'Maximum seconds' }), 'Or until the temperature returns to normal<span id="lt"> LidTrack works best with a longer time, such as 600 seconds.</span>') + row('Activate at', inp('lo', { n: 1, max: 3, u: '% below setpoint', l: 'Percent below setpoint' }), '', 'lorow'))}
     ${sec('Pit Target Temperature', row('Setpoint', `<input class="n" inputmode="decimal" maxlength="4" id="spv" value="${num}" aria-label="Setpoint"><select id="spu" aria-label="Units">${opts([['A', 'ADC'], ['C', 'C'], ['F', 'F'], ['O', 'Off'], ['R', 'Ohm'], ['%', '%']], u)}</select>`, 'Changing between °F and °C converts this, the alarms, offsets and ramp temperatures. It does not scale the PID parameters, which should be adjusted manually.'))}
-    ${sec('HeaterMeter Information', row('API key', `<input type="password" autocomplete="off" data-k="apikey" maxlength="32" id="k-apikey" value="${esc(cfg.apikey)}" aria-label="API key"><button class="btn" id="eye">Show</button><button class="btn" id="newkey">New</button><button class="btn" id="qrb">View as QR Code</button>`) + row('Version', '<span class="off">Preview</span>'))}
+    ${sec('Safety', row('Highest pit temperature', inp('otl', { n: 1, max: 3, u: deg(), l: 'Highest pit temperature' }), 'The blower stops above this. Each probe type keeps its own') + row('Stop if the pit isn’t heating', inp('otm', { n: 1, max: 3, u: 'min', l: 'Minutes at full output' }), 'After this long at full output') + row('Thermocouple zero', '<button class="btn" id="tz">Set zero</button>', 'Once per board. First push a short bare copper wire into both holes of the thermocouple socket and wait 5 seconds'))}
+    ${sec('HeaterMeter Information', row('API key', `<input type="password" autocomplete="off" data-k="apikey" maxlength="32" id="k-apikey" value="${esc(cfg.apikey)}" aria-label="API key"><button class="btn" id="eye">Show</button><button class="btn" id="newkey">New</button><button class="btn" id="qrb">View as QR Code</button>`) + row('Password', '<input type="password" autocomplete="new-password" maxlength="64" id="newpw" aria-label="New password" placeholder="New password"><button class="btn" id="pwb">Change</button>', 'At least 8 characters. Everyone has to log in again') + row('Version', `<span class="off">${esc(st?.ver || 'Preview')}</span>`))}
     <h2>Update URL</h2><div class="card url" id="upd"></div><h2>Full configuration URL</h2><div class="card url" id="fullurl"></div>
     ${sec('Raw set command', row('<input id="raw" placeholder="lb=50" aria-label="Raw set command" style="width:100%" autocapitalize="off" autocorrect="off">', '<button class="btn" id="rawb">Set</button>'), 'Send a setting directly to the HeaterMeter. For example, enter lb=50 to set the screen backlight to 50%.')}
     ${saveBar('<button class="btn bad" id="reboot">Reboot</button>')}`;
   const v = k => dirty[k] ?? cfg[k];
   const sync = () => {
-    for (let i = 0; i < 4; i++) { const t = +v('pt' + i), x = $('#pre' + i).value; $$(`[data-show^="${i}:"]`).forEach(e => { const w = e.dataset.show.slice(2); e.hidden = w == 'c' ? t != 1 || x != 'x' : !w.includes(t); }); $('#res' + i).textContent = t == 3 ? 'mV/C' : 'Resist'; $('#pred' + i).textContent = x == 'x' ? '' : COEFFS[x].d; }
+    for (let i = 0; i < 4; i++) { const t = +v('pt' + i), x = $('#pre' + i).value; $$(`[data-show^="${i}:"]`).forEach(e => { const w = e.dataset.show.slice(2); e.hidden = w == 'c' ? t != 1 || x != 'x' : !w.includes(t); }); $('#pred' + i).textContent = x == 'x' ? '' : COEFFS[x].d; }
     const m = +v('lm_lid_method'); $('#lorow').hidden = m != 1; $('#lt').hidden = m != 2; const U = $('#spu').value; $('#spv').hidden = 'OAR'.includes(U);
     const u = toUrl(dirty); if ($('#upd').textContent != (u || 'none')) $('#upd').innerHTML = u ? `<a href="${esc(u)}">${esc(u)}</a>` : 'none';
   };
-  bind((k, x) => { if (/^pt\d/.test(k)) { const r = $('#k-pcr' + k[2]), was = r.value; if (x == 1 && was == '5') r.value = 10000; if (x == 3 && was == '10000') r.value = 5; if (r.value != was) { dirty['pcr' + k[2]] = r.value; if (String(cfg['pcr' + k[2]]) == r.value) delete dirty['pcr' + k[2]]; } } sync(); });
+  bind(sync);
   $$('[data-pre]').forEach(e => e.onchange = () => { const i = e.dataset.pre; if (e.value != 'x') COEFFS[e.value].k.forEach((c, n) => { const k = 'pc' + 'abc'[n] + i; $('#k-' + k).value = c; if (cfg[k] == c) delete dirty[k]; else dirty[k] = c; }); sync(); });
   $$('[data-x10]').forEach(e => e.oninput = () => { const k = e.dataset.x10, v = e.value.trim(), n = v === '' || isNaN(v) ? v : Math.round(v / 10); if (n === cfg[k]) delete dirty[k]; else dirty[k] = n; sync(); });
-  const sp = () => { const U = $('#spu').value, n = $('#spv').value.trim(), x = U == 'O' ? 'O' : 'AR'.includes(U) ? '0' + U : U == '%' ? '-' + (n || 0) : n + U; if (x == cfg.sp) delete dirty.sp; else dirty.sp = x; sync(); };
+  let typed = false; const sp = () => { const U = $('#spu').value, n = $('#spv').value.trim(), x = U == 'O' ? 'O' : 'AR'.includes(U) ? '0' + U : U == '%' ? '-' + (n || 0) : n + U; delete dirty.u; delete dirty.sp;
+    if (!typed && /[CF]/.test(U) && /[CF]$/.test(cfg.sp)) { if (U != cfg.u) dirty.u = U; } else if (x != cfg.sp) dirty.sp = x; sync(); }; // for new units alone, the controller converts
   let was = cfg.u, heat = /[CF]/.test(u); // the last of °F and °C chosen, and whether the number is a temperature
-  $('#spv').oninput = () => { heat = /[CF]/.test($('#spu').value); sp(); };
+  $('#spv').oninput = () => { typed = true; heat = /[CF]/.test($('#spu').value); sp(); };
   $('#spu').onchange = () => { const U = $('#spu').value, to = U == 'C' ? (n, z) => (n - z) / 1.8 : (n, z) => n * 1.8 + z;
     if (/[CF]/.test(U) && U != was) {
       const n = $('#spv'); if (heat && n.value.trim() !== '' && !isNaN(n.value)) n.value = Math.round(to(+n.value, 32));
@@ -295,45 +302,70 @@ V.config = () => {
   $('#newkey').onclick = () => { const k = $('#k-apikey'); k.value = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join(''); dirty.apikey = k.value; toast('New key. Save & Apply to use it'); };
   $('#qrb').onclick = () => { ask('HeaterMeter API key', 'Scan this with an app that asks for the key.', [['Done']], `<div id="qr"></div><p style="overflow-wrap:anywhere">${esc($('#k-apikey').value)}</p>`); new QRCode($('#qr'), { text: $('#k-apikey').value, width: 180, height: 180 }); };
   $('#rawb').onclick = () => { const o = fromUrl($('#raw').value); if (!o || !Object.keys(o).length) return toast('Enter a setting such as lb=50'); if (Object.keys(dirty).length) return toast('Save or reset your other changes first'); apply(o); };
-  $('#reboot').onclick = () => ask('Reboot HeaterMeter?', 'The blower stops until it has started again.', [['Cancel'], ['Reboot', () => toast('Preview only: nothing to reboot'), 1]]);
+  $('#reboot').onclick = () => ask('Reboot HeaterMeter?', 'The blower stops until it has started again.', [['Cancel'], ['Reboot', () => api.sample ? toast('Preview only: nothing to reboot') : api.reboot().then(() => toast('Restarting. This takes about 15 seconds')).catch(oops), 1]]);
+  $('#pwb').onclick = () => { const p = $('#newpw').value; if (p.length < 8) return toast('The password needs 8 to 64 characters'); if (api.sample) return toast('Preview only: there is no password'); api.password(p).then(() => { $('#newpw').value = ''; toast('Password changed'); }).catch(oops); };
+  $('#tz').onclick = () => api.sample ? toast('Preview only: no thermocouple is connected') : api.set({ tz: 1 }).then(() => toast(st.tzf ? 'That didn’t work. Is the wire in both holes of the socket?' : 'Zero stored. Take the wire out')).catch(oops);
   const f = toUrl(cfg); $('#fullurl').innerHTML = `<a href="${esc(f)}">${esc(f)}</a>`;
   $('#upd').onclick = e => { e.preventDefault(); if (e.target.href) apply(); }; $('#fullurl').onclick = e => { e.preventDefault(); if (e.target.href) toast(api.sample ? 'On the real controller, this link restores these settings' : 'Bookmark or copy this link. Opening it later restores these settings'); };
   sync(); saveBind();
 };
 
 V.archive = () => {
-  const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, list = api.archives();
+  const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, list = files;
   page.innerHTML = `<h1>Archive</h1>${sec('Stash (archive) database', row('Filename', `<input id="stash" value="${today}" aria-label="Filename"><button class="btn go" id="stashb">Stash</button>`), 'The temperature log stores at most 24 hours of data. To keep a log for later review, "stash" it to storage. This copies the current log at that point.')}
     <h2>Stored on the controller</h2><div class="list">${list.map((f, i) => `<div class="row"><div class="lab"><small>${esc(new Date(f.time).toLocaleString([], { dateStyle: 'long', timeStyle: 'short' }))}</small>${esc(f.name)}<small>${esc(f.desc)} · ${esc(f.size)}</small></div><div class="btns"><button class="btn" data-a="view" data-i="${i}">View</button><button class="btn" data-a="csv" data-i="${i}">CSV</button><button class="btn" data-a="ren" data-i="${i}">Rename</button>${f.time > Date.now() - 864e5 ? `<button class="btn" data-a="act" data-i="${i}">Activate as current</button>` : ''}<button class="btn bad" data-a="del" data-i="${i}">Delete</button></div></div>`).join('') || '<div class="row off">Nothing stashed yet</div>'}</div>
     ${list.length ? '<p class="note"><button class="btn" id="all">Download all</button></p>' : ''}
     ${sec('Reset current database', row('Clear all data in the current log and start a new one', '<button class="btn bad" id="wipe">Reset Database</button>'))}`;
-  const again = t => () => { if (view == 'archive') V.archive(); toast(t); };
+  const again = t => () => { toast(t); if (view == 'archive') return show(); };
+  const get = (f, then) => api.archive(f).then(then).catch(oops), tidy = s => s.replace(/[\\/:*?"<>|]/g, '-');
   $('#stashb').onclick = () => { const n = $('#stash').value.trim(); if (!n) return toast('Enter a filename'); if (list.some(f => f.name == n)) return toast('That name is already used'); api.stash(n).then(again('Stashed ' + n)).catch(oops); };
   $$('[data-a]').forEach(b => b.onclick = () => { const f = list[b.dataset.i], a = b.dataset.a;
-    if (a == 'csv') save(f.name + '.csv', 'data:text/csv,'); if (a == 'view') toast('Archived graphs open on the real controller, not in this preview'); if (a == 'act') ask('Activate as current?', `The current log is replaced with ${f.name}.`, [['Cancel'], ['Activate', () => toast('Preview only: the current log was kept')]]);
-    if (a == 'del') ask('Delete ' + f.name + '?', 'This can’t be undone.', [['Cancel'], ['Delete', () => api.remove(f.name).then(again('Deleted')).catch(oops), 1]]);
-    if (a == 'ren') ask('Rename', '', [['Cancel'], ['Rename', d => { const n = d.querySelector('input').value.trim(); if (!n || n == f.name) return; list.some(x => x.name == n) ? toast('That name is already used') : api.rename(f.name, n).then(again('Renamed')).catch(oops); }]], `<div class="body"><input aria-label="New name" value="${esc(f.name)}" required autofocus></div>`); });
-  if ($('#all')) $('#all').onclick = () => save('archives.tar', '');
+    if (a == 'csv') api.sample ? save() : get(f, o => save(tidy(f.name) + '.csv', csv(o.rows, o.names)));
+    if (a == 'view') api.sample ? toast('Archived graphs open on the real controller, not in this preview') : get(f, o => { if (view == 'archive') viewLog(f, o); });
+    if (a == 'act') ask('Activate as current?', `The current log is replaced with ${f.name}.`, [['Cancel'], ['Activate', () => api.sample ? toast('Preview only: the current log was kept') : api.activate(f).then(() => toast('Activated')).catch(oops)]]);
+    if (a == 'del') ask('Delete ' + f.name + '?', 'This can’t be undone.', [['Cancel'], ['Delete', () => api.remove(f).then(again('Deleted')).catch(oops), 1]]);
+    if (a == 'ren') ask('Rename', '', [['Cancel'], ['Rename', d => { const n = d.querySelector('input').value.trim(); if (!n || n == f.name) return; list.some(x => x.name == n) ? toast('That name is already used') : api.rename(f, n).then(again('Renamed')).catch(oops); }]], `<div class="body"><input aria-label="New name" value="${esc(f.name)}" required autofocus></div>`); });
+  if ($('#all')) $('#all').onclick = async () => { if (api.sample) return save(); try { const out = []; for (const f of list) { const o = await api.archive(f); out.push([tidy(f.name) + '.csv', csv(o.rows, o.names), f.time]); } save('archives.tar', tar(out)); } catch (e) { oops(e); } };
   $('#wipe').onclick = () => ask('Reset database?', 'All data in the current log is cleared.', [['Cancel'], ['Reset', () => api.resetHistory().then(() => { range = null; toast('Started a new log'); }).catch(oops), 1]]);
 };
 
+function viewLog(f, o) {
+  page.innerHTML = `<h1>${esc(f.name)}</h1><p class="note">${esc(f.desc)}</p><section id="graphs" class="card" aria-label="Temperature graph"><canvas id="graph" role="img" aria-label="Temperatures over time"></canvas></section><p class="note"><button class="btn" id="back">Back</button></p>`;
+  const r = o.rows, go = () => $('#back') && r.length && plot($('#graph'), r[0][0], Math.max(r[0][0] + 60, r[r.length - 1][0]), true, r);
+  $('#back').onclick = show; new ResizeObserver(go).observe($('#graph')); go();
+}
+function tar(files) { // an uncompressed archive: a 512 byte header, then the file, for each
+  const parts = [], enc = new TextEncoder();
+  for (const [name, text, time] of files) {
+    const h = new Uint8Array(512), data = enc.encode(text), put = (at, s) => h.set(enc.encode(s), at), oct = (n, w) => Math.floor(n).toString(8).padStart(w, '0');
+    let short = name; while (enc.encode(short).length > 99) short = short.slice(1);
+    put(0, short); put(100, '0000644'); put(108, '0000000'); put(116, '0000000'); put(124, oct(data.length, 11)); put(136, oct(time / 1000, 11)); put(148, '        '); put(156, '0'); put(257, 'ustar'); put(263, '00');
+    put(148, oct(h.reduce((a, b) => a + b, 0), 6) + '\0 '); parts.push(h, data, new Uint8Array((512 - data.length % 512) % 512));
+  }
+  return new Blob([...parts, new Uint8Array(1024)]);
+}
+
 V.firmware = () => {
   page.innerHTML = `<h1>Firmware</h1><p class="note">Upgrade the HeaterMeter firmware. Updates are refused while a cook is running.</p>
-    <div class="list">${row('Source of the firmware file', `<select id="src" aria-label="Source">${opts([[0, 'Local machine'], [1, 'Online repository'], [2, 'Bundled firmware']], 0)}</select>`)}</div><div id="srcbox"></div>`;
-  const go = () => st.set != null ? toast('A cook is running. Turn the setpoint Off first') : toast('Preview only: nothing to update');
+    <div class="list">${row('Source of the firmware file', `<select id="src" aria-label="Source">${opts([[0, 'Local machine'], [1, 'Online repository (not available yet)', !api.sample], [2, 'Bundled firmware (not available yet)', !api.sample]], 0)}</select>`)}</div><div id="srcbox"></div>`;
+  const go = () => { if (st.set != null) return toast('A cook is running. Turn the setpoint Off first'); if (api.sample) return toast('Preview only: nothing to update');
+    const f = $('#srcbox input').files[0]; if (!f) return toast('Choose a file first'); page.inert = true; updating = true; toast('Uploading. Keep this page open');
+    api.update(f).then(() => toast('Updated. The HeaterMeter is restarting')).catch(oops).finally(() => { page.inert = false; updating = false; }); };
   const fill = () => { const v = +$('#src').value; $('#srcbox').innerHTML = v == 0 ? sec('Upload Firmware', row('<input type="file" accept=".bin" aria-label="Firmware file" style="max-width:100%">', '<button class="btn go" data-go>Upload and flash</button>', 'BIN file from your local machine')) : sec(v == 1 ? 'Remote Firmwares' : 'Bundled Firmwares', api.firmware().map(f => row(esc(f.name), '<button class="btn go" data-go>Flash</button>', `${esc(f.size)} · ${esc(f.date)}`)).join('')); $$('[data-go]').forEach(b => b.onclick = go); };
   $('#src').onchange = fill; fill();
 };
 
 V.wifi = () => {
   page.innerHTML = `<h1>Wi-Fi</h1><p class="note">Click the name of your network and enter its password if required. If it isn’t found by the scan, type its name.</p>
+    ${st?.wifi ? `<div class="list">${row(st.wifi.ip ? 'Connected' : 'Not connected', `<b>${esc(st.wifi.ssid || 'No network')}</b>`, st.wifi.ip ? `Address: ${esc(st.wifi.ip)} or heatermeter.local` : '')}</div>` : ''}
     <h2>Networks</h2><div class="list" id="nets"><div class="row off">Scanning…</div></div><p class="note"><button class="btn" id="scan">Repeat scan</button></p>
     <h2 id="mt">Join Network</h2><div class="list">${row('Wireless mode', `<select id="mode" aria-label="Wireless mode">${opts([['sta', 'Client (join a network)'], ['ap', 'Access Point (create one)']], 'sta')}</select>`)}${row('Network name (SSID)', '<input id="ssid" maxlength="32" autocapitalize="off" autocorrect="off" aria-label="Network name">')}${row('Band', `<select id="band" aria-label="Band">${opts([[2, '2.4 GHz'], [5, '5 GHz', 1]], 2)}</select>`, 'The ESP32 has no 5 GHz')}${row('Channel', '<input class="n" id="chan" inputmode="numeric" value="6" aria-label="Channel">', '', 'chanrow')}${row('Security', `<select id="secu" aria-label="Security">${opts([['psk2', 'WPA2'], ['psk', 'WPA'], ['wep', 'WEP'], ['none', 'Open']], 'psk2')}</select>`)}${row('Passphrase', '<input type="password" id="pass" autocomplete="off" aria-label="Passphrase"><button class="btn" id="peek">Show</button>', '', 'passrow')}</div>
     <div id="save" class="still"><button class="btn go" id="join">Join Network</button></div>`;
   const mode = () => { const ap = $('#mode').value == 'ap'; $('#mt').textContent = $('#join').textContent = ap ? 'Create Network' : 'Join Network'; $('#chanrow').hidden = !ap; $('#passrow').hidden = $('#secu').value == 'none'; };
   const scan = () => { $('#nets').innerHTML = '<div class="row off">Scanning…</div>'; api.networks().then(l => { if (view != 'wifi') return; $('#nets').innerHTML = l.sort((a, b) => b.q - a.q).map((n, i) => `<button class="row net" data-n="${i}"><span class="lab"><span class="sig" title="${n.q}%">${[0, 1, 2, 3].map(x => `<i style="height:${6 + x * 4}px"${n.q > x * 25 + 5 ? ' class="y"' : ''}></i>`).join('')}</span>${esc(n.ssid)}<small>${esc(n.sec)} · Channel ${n.ch} · ${n.q}% (${n.db} dB)<br>${esc(n.bssid)}</small></span></button>`).join(''); $$('[data-n]').forEach(b => b.onclick = () => { const n = l[b.dataset.n]; $('#mode').value = 'sta'; $('#ssid').value = n.ssid; $('#secu').value = ({ Open: 'none', WEP: 'wep', WPA: 'psk' })[n.sec] || 'psk2'; mode(); $(n.sec == 'Open' ? '#join' : '#pass').focus(); }); }).catch(() => { if (view == 'wifi') $('#nets').innerHTML = '<div class="row off">The scan failed. Try again</div>'; }); };
   $('#mode').onchange = $('#secu').onchange = mode; $('#scan').onclick = scan; $('#peek').onclick = e => { const p = $('#pass'), h = p.type == 'password'; p.type = h ? 'text' : 'password'; e.target.textContent = h ? 'Hide' : 'Show'; };
-  $('#join').onclick = () => { const s = $('#secu').value, n = $('#pass').value.length; if (!$('#ssid').value.trim()) return toast('Enter a network name'); if (s == 'wep' && ![5, 10, 13, 26].includes(n)) return toast('A WEP key has 5, 10, 13 or 26 characters'); if (/psk/.test(s) && (n < 8 || n > 63)) return toast('The passphrase needs 8 to 63 characters'); toast('Preview only: no network was changed'); };
+  $('#join').onclick = () => { const s = $('#secu').value, n = $('#pass').value.length; if (!$('#ssid').value.trim()) return toast('Enter a network name'); if (s == 'wep' && ![5, 10, 13, 26].includes(n)) return toast('A WEP key has 5, 10, 13 or 26 characters'); if (/psk/.test(s) && (n < 8 || n > 63)) return toast('The passphrase needs 8 to 63 characters'); if (api.sample) return toast('Preview only: no network was changed'); const ap = $('#mode').value == 'ap', name = $('#ssid').value.trim(); if (ap && s == 'wep') return toast('Choose WPA2 to create a network');
+    ask(ap ? 'Create this network?' : 'Join this network?', `This page stops working until your device is on ${name} too. Then open http://heatermeter.local. If the HeaterMeter can’t join, it goes back to its old network.`, [['Cancel'], [ap ? 'Create' : 'Join', () => api.join({ mode: ap ? 2 : 1, ssid: name, pass: $('#pass').value, sec: { none: 0, wep: 1, psk: 2, psk2: 3 }[s], ch: $('#chan').value }).then(() => toast('Switching networks')).catch(oops)]]); };
   mode(); scan();
 };
 
@@ -342,32 +374,37 @@ V.credits = () => { const li = (t, s) => row(t, '', s);
 
 V.lofi = () => {
   page.innerHTML = `<div id="lofi"><div class="row" style="padding:0 4px"><b>HeaterMeter</b><span class="off" id="lt0"></span></div><div class="list">${[0, 1, 2, 3].map(i => row(`<span id="ln${i}"></span>`, `<b id="lv${i}"></b>`)).join('')}${row('Output', '<b id="lout"></b>')}<form id="lf">${row('Setpoint', `<input class="n" id="lset" autocomplete="off" aria-label="Setpoint"><span class="u" id="lu"></span><button class="btn">Set</button>`)}</form><div class="row"><div class="lab">Lid</div><span id="llid"></span></div></div><p class="note"><a href="#home">Full Home</a></p></div>`;
-  $('#lf').onsubmit = e => { e.preventDefault(); const v = $('#lset').value.trim(); if (!SP.test(v)) return toast(SPMSG); guard(() => api.set({ sp: v }).then(() => { typed = false; lofi(); toast('Setpoint changed'); }).catch(oops)); };
+  $('#lf').onsubmit = e => { e.preventDefault(); const v = $('#lset').value.trim(); const no = spBad(v); if (no) return toast(no); guard(() => api.set({ sp: v }).then(() => { typed = false; lofi(); toast('Setpoint changed'); }).catch(oops)); };
   let typed = false; $('#lset').oninput = () => typed = true; lofi = () => { if (!st) return; const w = (id, x) => $(id).textContent = x;
     w('#lu', deg()); w('#lt0', time(st.time * 1000, true)); st.temps.forEach((t, i) => { w('#ln' + i, t.n); w('#lv' + i, t.c == null ? 'Off' : t.c.toFixed(1) + deg()); }); w('#lout', st.fan.c + '%'); w('#llid', st.lid ? 'open' : 'closed'); if (!typed) $('#lset').value = st.set == null ? 'Off' : st.set <= 0 ? -st.set + '%' : st.set; };
 };
 let lofi = () => {};
 
-V.login = then => ask('Log in', 'Changing settings needs the controller’s password. In this preview any password works.', [['Cancel', () => view != 'home' && (location.hash = 'home')], ['Log in', d => { admin = true; typeof then == 'function' ? then() : show(); }]], '<div class="body"><input type="password" autocomplete="off" aria-label="Password" placeholder="Password" required autofocus></div>');
+V.login = then => ask('Log in', 'Changing settings needs the controller’s password.' + (api.sample ? ' In this preview any password works.' : ''), [['Cancel', () => view != 'home' && (location.hash = 'home')], ['Log in', d => api.login(d.querySelector('input').value).then(() => { admin = true; typeof then == 'function' ? then() : show(); paint(); }).catch(e => { toast(e.status ? e.message : 'The HeaterMeter did not answer'); V.login(then); })]], '<div class="body"><input type="password" autocomplete="off" autocapitalize="off" aria-label="Password" placeholder="Password" required autofocus></div>');
 
 // ---------- pages
-function show() {
-  let h = location.hash.slice(1); if (h == 'login') { history.replaceState(null, '', '#home'); view = 'home'; V.home(); return V.login(); }
+let restore = ''; // a full configuration link that was opened
+async function show() {
+  const n = ++showing;
+  let h = location.hash.slice(1); if (h.startsWith('set?')) { restore = h; h = 'config'; history.replaceState(null, '', '#config'); }
+  if (h == 'login') { history.replaceState(null, '', '#home'); view = 'home'; V.home(); return V.login(); }
   if (!V[h]) h = 'home'; if (view != h) scrollTo(0, 0); view = h; page.oninput = page.onchange = null; dirty = {};
   const settings = TABS.some(t => t[0] == h) && h != 'home'; $('#tabs').hidden = !settings;
-  if (settings) { $('#tabs div').innerHTML = TABS.map(([k, n]) => `<a href="#${k}"${k == h ? ' aria-current="page"' : ''}>${n}</a>`).join('') + '<a href="#home" id="logout">Logout</a>'; $('#logout').onclick = () => { admin = false; }; const c = $('#tabs [aria-current]'); c.parentNode.scrollLeft = c.offsetLeft - 60;
-    if (!admin) { page.innerHTML = ''; return V.login(); } cfg = api.config(); }
+  if (settings) { $('#tabs div').innerHTML = TABS.map(([k, n]) => `<a href="#${k}"${k == h ? ' aria-current="page"' : ''}>${n}</a>`).join('') + '<a href="#home" id="logout">Logout</a>'; $('#logout').onclick = () => { admin = false; api.logout().catch(oops); }; const c = $('#tabs [aria-current]'); c.parentNode.scrollLeft = c.offsetLeft - 60;
+    if (!admin) { page.innerHTML = ''; return V.login(); }
+    try { const c = await Promise.all([api.config(), h == 'archive' ? api.archives() : []]); if (n != showing) return; [cfg, files] = c; } catch (e) { if (n == showing) { page.innerHTML = '<p class="note">The settings could not be loaded. <a href="">Try again</a></p>'; oops(e); } return; } }
   V[h](); paint();
+  if (restore && h == 'config') { const o = fromUrl(restore); restore = ''; if (!o || !Object.keys(o).length) return toast('That link isn’t understood'); ask('Restore settings?', 'The link’s settings replace the current ones.', [['Cancel'], ['Restore', () => apply(o)]]); }
 }
 addEventListener('hashchange', show);
 addEventListener('keydown', e => { if (e.key.toLowerCase() == 'p' && view == 'home' && !e.metaKey && !e.ctrlKey && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !$('dialog[open]')) $('#fan').click(); });
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', draw); const themed = new MutationObserver(draw); themed.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 api.listen({
-  status(o) { if (st && st.u != o.u && view == 'home') setTimeout(load); st = o; if (lastSeen && Date.now() - lastSeen > 15000) { load(); $('#toast').hidden = true; } lastSeen = Date.now(); if (view == 'home' && hist.length && o.time - hist[hist.length - 1][0] >= 10) { const f = o.fan; hist.push([o.time, o.set, ...o.temps.map(t => t.c), o.lid ? -o.lid : f.c, f.f, f.s]); while (hist.length && hist[0][0] < o.time - 86400) hist.shift(); draw(); } paint(); },
+  status(o) { if ('admin' in o) admin = o.admin; if (st && st.u != o.u && view == 'home') setTimeout(load); st = o; if (lastSeen && Date.now() - lastSeen > 15000) { load(); $('#toast').hidden = true; } lastSeen = Date.now(); if (view == 'home' && hist.length && o.time - hist[hist.length - 1][0] >= 10) { const f = o.fan; hist.push([o.time, o.set, ...o.temps.map(t => t.c), o.lid ? -o.lid : f.c, f.f, f.s]); while (hist.length && hist[0][0] < o.time - 86400) hist.shift(); draw(); } paint(); },
   pid: pidPaint,
   alarm(o) { const d = $('#alarm'); if (!o.atype) { if (d.open) d.close('x'); return; } ask(o.pn, `Alarm (${o.atype == 'H' ? 'high' : 'low'}) triggered at ${o.c}${deg()}. The threshold is ${o.t}${deg()}.`, [['Close'], ['Silence', () => send({ silence: 1 })]], '', d); },
   peaks(o) { peaks = o; },
 });
-let lost = false; setInterval(() => { const was = lost; lost = Date.now() - lastSeen > 15000; if (!lost) return; if (view == 'home') $('#clock').className = 'lost'; if (!was) toast('No connection to the HeaterMeter. Trying again'); }, 3000);
-show();
+let lost = false, updating = false; setInterval(() => { if (updating) return lastSeen = Date.now(); const was = lost; lost = Date.now() - lastSeen > 15000; if (!lost) return; if (view == 'home') $('#clock').className = 'lost'; if (!was) toast('No connection to the HeaterMeter. Trying again'); }, 3000);
+api.ready.then(show);
 }

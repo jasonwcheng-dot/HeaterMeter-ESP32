@@ -33,7 +33,7 @@ static std::string row(int r) { return std::string((char *)lcd.ram[r], 16); }
 // The original has no board supply, thermocouple or safety stops, so these do nothing here
 void outputsSetup() {} void outputsDoWork() {} void outputsShutdown() {} void blowerRequest(unsigned char) {}
 float outputsBlowerVolts() { return 0; } float outputsRailVolts() { return 0; } float outputsSetVolts() { return 0; } float outputsAmps() { return 0; } unsigned outputsBlowerRpm() { return 0; }
-void safetySetup() {} void safetyDoWork() {} bool safetyBlocksOutput() { return false; } void safetyButton() {} void safetyCookChanged() {} void safetyProbeChanged() {} bool safetyIsSounding() { return false; } bool safetyText(char *, char *) { return false; }
+void safetySetup() {} void safetyDoWork() {} bool safetyBlocksOutput() { return false; } void safetyButton() {} void safetyCookChanged() {} void safetyProbeChanged() {} bool safetyIsSounding() { return false; } bool safetyText(char *, char *, bool) { return false; }
 void safetyReport() {} void safetyReportIfChanged() {} void safetyStoreParam(unsigned char, int) {} int safetySetPointMax() { return 1000; }
 bool thermocoupleRead(float *) { return false; } bool thermocoupleZero() { return false; } void controlLock() {} void controlUnlock() {}
 void hmcoreLoop() { hmcoreCommands(); hmcoreControl(); hmcoreUi(); }
@@ -122,6 +122,9 @@ int main() {
   send("/set?al=0,300,0,0,130,0"); cook(400);             // alarms
   press(U); press(U); cook(60);
   for (int m : {0, 1, 2, 3, 255}) { char b[24]; snprintf(b, sizeof b, "/set?lb=70,%d", m); send(b); run(3000); } // big digits
+  // The new firmware also converts probe offsets and alarm limits, which v4.3 leaves as they are.
+  // web.py tests that, so there are none here.
+  send("/set?po=0,0,0,0"); send("/set?al=0,0,0,0,0,0,0,0");
   send("/set?sp=110C"); cook(120); send("/set?sp=225F"); cook(120); send("/set?sp=-40F"); cook(20); send("/set?sp=O"); cook(5);
   for (int a = 1; a < 1023; a += 3) { adc10[5] = a; settle(); run(1000); } // the whole probe range
   flushLog();

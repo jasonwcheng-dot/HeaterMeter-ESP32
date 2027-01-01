@@ -2,7 +2,7 @@
 
 An experimental port of the HeaterMeter v4.3 controller firmware to the ESP32-S3. The aim is one board that does the work of both the Arduino chip and the Raspberry Pi.
 
-> **Never leave a fire alone with this yet.** It now drives the blower and damper and has safety stops, but all of it has only been tested in simulation. Nothing here has run on a real board.
+> **Never leave a fire alone with this yet.** It drives the blower and damper, has safety stops and serves a web page, but all of it has only been tested in simulation. Nothing here has run on a real board.
 
 The control, probe, alarm and menu code is Bryan Mayland's, from [HeaterMeter](https://github.com/CapnBry/HeaterMeter) (copyright 2019, MIT License). This folder starts from his files in `arduino/heatermeter`, and the git history shows every change made to them.
 
@@ -15,7 +15,9 @@ The control, probe, alarm and menu code is Bryan Mayland's, from [HeaterMeter](h
 - The v4.3's PID control, lid-open mode, alarms and settings
 - The v4.3's four buttons, 16x2 screen and menus
 - The v4.3's serial commands and reports
-- A preview of the [web page](web/README.md), with a simulated cook. The firmware doesn't serve it yet
+- The [web page](web/README.md), served by the ESP32 itself: live temperatures, a 24-hour graph, every setting, alarms that change the setpoint, ramp mode and saved cooks. No Raspberry Pi and no cloud account
+- Wi-Fi setup from a phone
+- Firmware updates from the web page
 
 ## Hardware
 
@@ -29,7 +31,7 @@ You can also start with a bare ESP32-S3-DevKitC-1. The screen text appears in th
 
 1. In the Arduino IDE, install **esp32 by Espressif Systems**. This version was compiled with 3.3.0.
 2. Open `HeaterMeterESP32/HeaterMeterESP32.ino` and choose the board **ESP32S3 Dev Module**.
-3. Under Tools, set **USB CDC On Boot: Disabled**, **Flash Size: 8MB** and **PSRAM: OPI PSRAM**.
+3. Under Tools, set **USB CDC On Boot: Disabled**, **Flash Size: 8MB**, **Partition Scheme: 8M with spiffs (3MB APP/1.5MB SPIFFS)** and **PSRAM: OPI PSRAM**. The partition scheme can't be changed later from the web page.
 4. Connect USB to the port marked **UART** and upload.
 5. Open the Serial Monitor at **115200** baud, with the line ending set to **New Line**.
 
@@ -48,6 +50,22 @@ Lines starting with `#` show the screen. Lines starting with `$` are HeaterMeter
 
 Every 4 seconds `HMOU` reports the blower setting, the measured blower voltage, the cable current, the 15V supply and the blower's rpm. `HMSF` reports a warning when it starts or ends.
 
+## Connect it to Wi-Fi
+
+1. A new board creates a network called **HeaterMeter**. Its screen shows the password now and then.
+2. Join that network with a phone. The setup page opens by itself. If it doesn't, open http://10.83.47.1/setup.
+3. Choose your home network, type its password, and choose a password for the HeaterMeter.
+4. Put the phone back on your home network and open **http://heatermeter.local**. If that doesn't work, use the address on the setup page or on the screen's Network page.
+
+The setup network closes after 15 minutes. To open it again, or if you forgot the HeaterMeter's password, go to the Network page on the screen, press Up, and press Up again.
+
+- Anyone on your network can see the temperatures. Changing anything needs the password.
+- The page uses plain HTTP, so someone who can read your Wi-Fi traffic could read the password. Don't use one that you use elsewhere, and don't open the HeaterMeter to the internet.
+- The Wi-Fi password is stored unencrypted in the ESP32. Erase the flash before you give the board away.
+- The graph is kept in memory and is lost in a power cut. Save a cook on the Archive tab to keep it.
+- The page can't restart the blower after a safety stop that needs a button. Someone has to press a button on the HeaterMeter.
+- Updates are refused during a cook. If a new version doesn't keep running with its Wi-Fi for 30 seconds, the next restart brings the old one back.
+
 ## Check the probes
 
 The default probe type is the ThermoWorks Pro-Series, as on the v4.3.
@@ -65,7 +83,7 @@ Water on a probe's plug can make a wrong temperature look normal. Don't trust a 
 - The blower gets a steady voltage of up to 11.2V (the v4.3 reached about 12V). Its starting boost rises over half a second.
 - The blower starts only after 10 seconds of good pit readings.
 - Manual mode also stops when the pit probe fails. A food probe never takes over from the pit probe.
-- Changing the units also converts the set temperature. Alarm limits and probe offsets keep their numbers, as on the v4.3.
+- Changing the units also converts the set temperature. So do the alarm limits, probe offsets and ramp temperatures. The v4.3 left those numbers as they were.
 - The set temperature can't be higher than 27°F below the highest pit temperature allowed.
 - The "invert fan" setting is ignored, because it would run the blower at 0%.
 - **Reset config** happens only if you choose Yes and then press Right. On the v4.3, letting the menu time out on Yes also resets.
@@ -78,17 +96,20 @@ Water on a probe's plug can make a wrong temperature look normal. Don't trust a 
 
 ## What's missing
 
-- Wi-Fi, the web page and graphs
-- A menu for the probe type, the highest pit temperature and the thermocouple zero. They are serial commands for now
+- Alarm messages by email, SMS or push. Alarms sound on the HeaterMeter and show on an open page
+- LidTrack, the second way to detect an open lid
+- HTTPS
+- A menu on the screen for the probe type, the highest pit temperature and the thermocouple zero. They are on the web page's Configuration tab
 - Speed control over a 4-wire fan's own wire. Those fans run by voltage, like the others
 - Finding each blower's lowest reliable speed. Set the minimum blower speed yourself, as on the v4.3
 
 ## Tests
 
-`tests/run.sh` runs on a PC with bash, g++ and the `timeout` command (missing on a stock Mac), no ESP32 needed.
+`tests/run.sh` runs on a PC with bash, g++, Python 3 and the `timeout` command (missing on a stock Mac), no ESP32 needed.
 
 - It puts the original v4.3 source and this port through the same simulated session of cooks, button presses, alarms, commands and probe readings, then checks that the screen text, serial reports and servo positions are identical. Both are built for a PC, so this doesn't reproduce the v4.3 chip itself. The version line, buzzer and diagnostics page aren't compared, and the new safety stops are switched off for this comparison.
 - It checks the probe, screen, button and settings code against simulated converters and a screen.
 - It runs the whole firmware on a simulated board with a blower, servo and cable, and breaks one thing at a time: probes, fuses, cable shorts, a weak charger, a stuck servo or blower, a frozen program, a fire that goes out. Then it breaks things at random for about an hour of simulated time.
+- It serves the real web page from the simulated board and uses it as phones and browsers do: first setup, wrong passwords, every kind of setting, a cook with alarms and ramp mode, saved cooks, and good and bad firmware updates.
 
 The simulation can't show how real parts behave. The tests that need a real board are listed in [SAFETY.md](SAFETY.md#tests-on-a-real-board).

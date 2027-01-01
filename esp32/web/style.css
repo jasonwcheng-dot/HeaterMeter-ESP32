@@ -104,3 +104,9 @@ dialog h2{margin:22px 20px 4px;font-size:19px}dialog p{margin:0 20px 18px;font-s
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(max-width:360px){.foot{font-size:11px}.probe{padding-inline:4px}}
+
+/* a safety warning from the controller */
+#warn { margin: 0 0 12px; padding: 12px 16px; border-radius: 14px; background: var(--red); color: #fff; }
+#warn b { display: block; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset:disabled { opacity: .55; }

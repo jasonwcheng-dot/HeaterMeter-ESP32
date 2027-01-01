@@ -868,6 +868,16 @@ void HmMenuSystem::sendHostInteract(HmMenuInteractiveTopic topic, button_t butto
   if (button == BUTTON_ENTER)
     setHostOpaque(0);
 
+  // wifi_setup.cpp answers in place of LinkMeter
+  if (_hostMenu != NULL && button != BUTTON_LEAVE)
+  {
+    char msg[48];
+    _hostMenu(_hostOpaque, button, msg);
+    _hostState = HmMenuSystemHostState::ACTIVE;
+    hostMsgReceived(msg);
+    return;
+  }
+
   print_P(PSTR("HMHI" CSV_DELIMITER));
   SerialX.print(_hostOpaque, DEC); // Opaque comes first to be the same as the reply message
   Serial_csv();

@@ -3,6 +3,8 @@
 #include <Preferences.h>
 #include <esp_system.h>
 #include <driver/gpio.h>
+#include <thread>
+thread_local bool webThread; void realDelay(unsigned long ms) { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); }
 unsigned long fakeMillis = 5; bool clockStopped;
 FakeSerial Serial; FakeEsp ESP; TwoWire Wire(0), Wire1(1); FakeAds ads, ads2; FakeLcd screen;
 std::string prefsFile = "/dev/null"; int prefsWrites;

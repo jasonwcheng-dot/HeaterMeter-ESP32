@@ -5,6 +5,7 @@
 #include "hmcore.h"
 #include "outputs.h"
 #include "safety.h"
+#include "units.h"
 
 #ifdef HEATERMETER_RFM12
 #include "rfmanager.h"
@@ -173,6 +174,14 @@ void storeSetPoint(int sp)
   storePidMode();
 }
 
+// Unlike storeSetPoint(), this doesn't start the cook again
+void adjustSetPoint(int sp)
+{
+  sp = constrain(sp, 1, min(SETPOINT_MAX, safetySetPointMax()));
+  pid.changeSetPointUnits(sp);
+  config_store_word(setPoint, sp);
+}
+
 // After a change of units, probe type or highest pit temperature
 static void limitSetPoint(void)
 {
@@ -181,6 +190,8 @@ static void limitSetPoint(void)
   if (pid.getSetPoint() > safetySetPointMax() && pid.getPidMode() <= PIDMODE_AUTO_LAST)
     storeSetPoint(safetySetPointMax());
 }
+
+static void storeAlarmLimits(unsigned char idx, int val); // prototype
 
 static void storeProbeOffset(unsigned char probeIndex, int offset)
 {
@@ -507,9 +518,36 @@ static void reportPidParams(void)
   Serial_nl();
 }
 
+unsigned char hmcoreLedConf(unsigned char led)
+{
+  return ledmanager.getAssignment(led);
+}
+
+// Keeps the alarm limits and probe offsets at the same heat
+static void convertProbeUnits(bool toC)
+{
+  static UnitConverter kept[TEMP_COUNT * 3];
+  for (unsigned char i=0; i<TEMP_COUNT; ++i)
+  {
+    storeProbeOffset(i, kept[i].convert(pid.Probes[i]->Offset, toC, true));
+    for (unsigned char j=ALARM_IDX_LOW; j<=ALARM_IDX_HIGH; ++j)
+    {
+      const unsigned char id = MAKE_ALARM_ID(i, j);
+      ProbeAlarm &a = pid.Probes[i]->Alarms;
+      const boolean armed = a.Armed[j], ringing = a.Ringing[j];
+      storeAlarmLimits(id, kept[TEMP_COUNT + id].convert(a.getThreshold(j), toC, false));
+      a.Armed[j] = armed; // setting a limit clears these
+      a.Ringing[j] = ringing;
+    }
+  }
+}
+
 static void storePidUnits(char units, bool convert)
 {
-  const char old = pid.getUnits();
+  static UnitConverter keptSetPoint;
+  // The temperatures are in these units, also while the screen shows ADC or ohms
+  unsigned char stored;
+  econfig_read_block(&stored, (void *)offsetof(__eeprom_data, pidUnits), sizeof(stored));
   const int set = pid.getSetPoint();
   pid.setUnits(units);
   if (units == 'O')
@@ -517,11 +555,15 @@ static void storePidUnits(char units, bool convert)
   if (units == 'C' || units == 'F')
   {
     config_store_byte(pidUnits, units);
-    if (convert && old != units && (old == 'C' || old == 'F'))
+    if (units != stored)
     {
-      const int converted = lround(units == 'C' ? (set - 32) / 1.8f : set * 1.8f + 32);
-      pid.changeSetPointUnits(converted);
-      config_store_word(setPoint, converted);
+      convertProbeUnits(units == 'C');
+      if (convert)
+      {
+        const int converted = keptSetPoint.convert(set, units == 'C', false);
+        pid.changeSetPointUnits(converted);
+        config_store_word(setPoint, converted);
+      }
     }
     limitSetPoint();
   }
@@ -778,7 +820,7 @@ static void setTempParam(unsigned char idx, int val)
   }
 }
 
-static void handleCommandUrl(char *URL)
+void hmcoreCommand(char *URL)
 {
   unsigned char urlLen = strlen(URL);
 
@@ -1139,7 +1181,7 @@ static void serial_doWork(void)
     if (c == '\n' || c == '\r')  
     {
       if (len != 0 && g_SerialBuff[0] == '/')
-        handleCommandUrl(&g_SerialBuff[1]);
+        hmcoreCommand(&g_SerialBuff[1]);
       else if (len == 1)
         buttonsInject(g_SerialBuff[0]); // l, r, u, d, or L to hold Left
       g_SerialBuff[0] = '\0';
@@ -1218,7 +1260,7 @@ void hmcoreSetup(void)
   blinkLed();
   
 #ifdef HEATERMETER_SERIAL
-  Serial.setTxBufferSize(4096); // so that reports rarely hold up the control task
+  Serial.setTxBufferSize(8192); // so that reports rarely hold up the control task
   Serial.begin(HEATERMETER_SERIAL);
   // don't use SerialX because we don't want any preamble
   Serial.write('\n');

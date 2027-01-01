@@ -9,7 +9,7 @@ var api = (() => {
     pcr0: 5, pcr1: 10000, pcr2: 10000, pcr3: 10000, po0: 0, po1: 0, po2: 0, po3: 0,
     pidp: 4, pidi: 0.02, pidd: 5, fflor: 30, fmin: 5, fmax: 100, fsmax: 100, smin: 100, smax: 200, sceil: 60,
     oflag0: 0, oflag1: 0, oflag4: 16, oflag5: 64, lb: 50, lbn: 255, le0: 2, le1: 14, le2: 12, lei0: 0, lei1: 0, lei2: 0,
-    lm_lid_method: 1, ld: 240, lo: 6, sp: '225F', apikey: 'b7e1f04c92d85a3667c0d1f9e84a2b35',
+    otl: 550, otm: 20, lm_lid_method: 1, ld: 240, lo: 6, sp: '225F', apikey: 'b7e1f04c92d85a3667c0d1f9e84a2b35',
     pall0: 200, palh0: 260, pall1: -40, palh1: 203, pall2: -40, palh2: 195, pall3: -40, palh3: -200,
     ramp: 0, rampwatch: [1], ramptrigger: 180, ramptarget: 205,
     etoname: '', etoaddress: '', esubject: 'HeaterMeter alarm', emsg: '{probe} is {temp}°, past its {limit}° alarm.',
@@ -53,6 +53,7 @@ var api = (() => {
     if (t - T0 == 3 * HOUR || t - T0 == 5.4 * HOUR) s.lid = 240;
     step(10); if (n % 3 == 0) hist.push(row(t));
   }
+  const shown = r => r.map((v, i) => i > 0 && i < 6 ? r1(toU(v)) : v);
   const slope = n => { const a = hist[Math.max(0, hist.length - 40)], b = hist[hist.length - 1]; return (b[n] - a[n]) / (b[0] - a[0]) * HOUR; };
   function status() {
     const o = f2(), temps = [s.pit, ...s.food].map((v, i) => {
@@ -77,7 +78,7 @@ var api = (() => {
     for (const k in cfg) {
       const v = cfg[k], n = Number(v); let x;
       if (/^pal[lh]/.test(k)) x = n && Math.sign(n) * Math.max(1, Math.round(to(Math.abs(n)))); // the sign is its switch
-      else if (/^ramp(trigger|target)/.test(k)) x = Math.round(to(n));
+      else if (/^(ramp(trigger|target)|otl)/.test(k)) x = Math.round(to(n));
       else if (/^po\d/.test(k)) x = r1(C() ? n / 1.8 : n * 1.8);
       else if (/^sp[LH]/.test(k) && v !== '' && n > 0) x = Math.round(to(n));
       else continue;
@@ -86,7 +87,8 @@ var api = (() => {
   }
   function setTemp(v) {
     const was = C();
-    cfg.ramp = 0; s.ramp = null;
+    if (s.ramp) cfg.ramp = 0;
+    s.ramp = null;
     v = String(v).trim().toUpperCase(); const n = parseFloat(v);
     if (/[AR]$/.test(v)) { unit = v.slice(-1); cfg.sp = '0' + unit; }
     else if (v[0] == 'O') { s.set = null; s.manual = null; cfg.sp = 'O'; }
@@ -94,17 +96,14 @@ var api = (() => {
     else if (n >= 0) { unit = real = /[CF]$/.test(v) ? v.slice(-1) : real; s.set = toF(n); s.manual = null; cfg.sp = n + unit; } // without a letter the units stay
     convert(was);
   }
-  function peaks() { // the low after the last lid opening, and the high after that
-    const z = hist.findLastIndex(r => r[6] < 0), a = hist.slice(z + 1), b = hist.slice(Math.max(0, z - 4), z + 20); if (z < 0 || a.length < 20) return {};
-    const lo = b.reduce((p, r) => r[2] < p[2] ? r : p), hi = a.filter(r => r[0] > lo[0] && r[0] < lo[0] + 3600).reduce((p, r) => r[2] > p[2] ? r : p, lo), half = hi[0] - lo[0], amp = (hi[2] - lo[2]) / (C() ? 1.8 : 1);
-    return { L: { time: lo[0], val: r1(toU(lo[2])), trend: -1 }, H: { time: hi[0], val: r1(toU(hi[2])), trend: 1, half, period: half * 2, amp } };
-  }
+  const peaks = () => findPeaks(hist.map(shown));
   let seen = now(), noted = seen;
   const wait = (v, ms = 350) => new Promise(r => setTimeout(() => r(v), ms));
   const day = n => { const d = new Date(Date.now() - n * 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   let files = [{ name: day(20), size: '412 KB', time: Date.now() - 20 * 864e5, desc: 'Pit, Brisket, Pork Butt, Ribs' }, { name: day(6) + ' ribs', size: '287 KB', time: Date.now() - 6 * 864e5, desc: 'Pit, Ribs' }];
   return {
-    sample: true,
+    sample: true, ready: Promise.resolve(),
+    login: () => wait(true, 0), logout: () => wait(true, 0),
     listen(h) {
       on = h; emit('status', status()); emit('peaks', peaks());
       setInterval(() => {
@@ -112,7 +111,7 @@ var api = (() => {
         while (seen < now()) { const dt = Math.min(5, now() - seen); step(dt); seen += dt; if (seen - noted >= 30) { hist.push(row(seen)); noted = seen; } }
         check(); emit('peaks', peaks()); emit('status', status()); if (pid) emit('pid', { p: s.p, i: s.i, d: s.d, t: s.dt / (C() ? 1.8 : 1) }); }, 2000);
     },
-    history: () => wait(hist.map(r => r.map((v, i) => i > 0 && i < 6 ? r1(toU(v)) : v)), 120),
+    history: () => wait(hist.map(shown), 120),
     config: () => ({ ...cfg, u: real }),
     set(o) {
       if (o.u) { const was = C(); unit = real = o.u; convert(was); if (s.set != null && s.manual == null) cfg.sp = Math.round(toU(s.set)) + real; }
@@ -130,8 +129,8 @@ var api = (() => {
     testAlarm: (i, t) => { ring(i, t); return wait(true); },
     archives: () => files.slice().sort((a, b) => a.time - b.time),
     stash: name => { files.push({ name, size: Math.round(hist.length * .06) + ' KB', time: Date.now(), desc: status().temps.map(t => t.n).join(', ') }); return wait(true); },
-    rename: (a, b) => { files.find(f => f.name == a).name = b; return wait(true); },
-    remove: name => { files = files.filter(f => f.name != name); return wait(true); },
+    rename: (f, b) => { f.name = b; return wait(true); },
+    remove: f => { files = files.filter(x => x != f); return wait(true); },
     resetHistory: () => { hist = [row(now() - 2), row(now())]; return wait(true); },
     networks: () => wait([{ ssid: 'Backyard', q: 92, db: -48, bssid: '02:00:00:00:00:01', sec: 'WPA2', ch: 6 }, { ssid: 'Kitchen', q: 61, db: -64, bssid: '02:00:00:00:00:02', sec: 'WPA2', ch: 1 }, { ssid: 'Neighbor', q: 34, db: -78, bssid: '02:00:00:00:00:03', sec: 'WPA/WPA2', ch: 11 }, { ssid: 'Guest', q: 22, db: -84, bssid: '02:00:00:00:00:04', sec: 'Open', ch: 6 }], 900),
     firmware: () => [{ name: 'heatermeter-esp32-2.bin', size: '1.4MB', date: 'Sample' }, { name: 'heatermeter-esp32-1.bin', size: '1.4MB', date: 'Sample' }],
