@@ -1,5 +1,7 @@
 # Designing a case
 
+A ready 3D printed case is in [esp32/case](../case/README.md). To design your own, use the sizes below.
+
 **The board is a draft and hasn't been built.** Print a test plate with the holes, screen window and jack openings before a whole case.
 
 Millimetres, **seen from the user's side with the screen at the top**. X runs right and Y runs up from the bottom left corner of the board. The [parts and heights list](part-heights.csv) gives the outline and height of every part, and the KiCad project exports a STEP model.
