@@ -1,0 +1,2 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:1600,height:1150},deviceScaleFactor:2});
+const s=require('fs').readFileSync('wiring.svg','utf8');await p.setContent('<style>@page{margin:0}body{margin:0}svg{display:block}</style>'+s);await p.screenshot({path:'wiring.png'});await p.pdf({path:'wiring.pdf',width:'1600px',height:'1150px',printBackground:true,pageRanges:'1'});await b.close()})()
