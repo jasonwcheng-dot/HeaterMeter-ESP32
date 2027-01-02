@@ -59,14 +59,16 @@ The AD8495 thermocouple amplifier of the v4.3 was dropped because every version 
 
 ## Parts and cost
 
-- Mouser and Digi-Key stock was checked in late December 2026, partly from pages stored in October to December. We chose nothing that either marks as discontinued.
-- The ESP32-S3-DevKitC-1-N16R8 was out of stock at Mouser until late February 2027. The N32R16V version fits the same sockets and pins, but needs its own firmware build.
-- **Backup for the USB-C chip:** Infineon CYPD3177. Resistors set it to 15V without programming, and it was well stocked at Mouser, Digi-Key and LCSC. It isn't a drop-in part: it needs an external power switch and a new layout around the jack.
+- **Before ordering boards, do the [1:1 paper check](fabrication/paper-check-print.pdf).** Buy one of each jack, the screen, a button and the other through-hole parts (about $35 plus shipping, and the ESP32 board if you have one), print it at 100% and press the real parts onto it. A wrong hole would ruin the whole batch.
+- Stock was checked on 2 January 2027 at LCSC (JLCPCB's parts supplier), Mouser and Digi-Key. Some LCSC pages were copies from October to December. We chose nothing that the sellers mark as discontinued. Everything was well stocked except the three parts below. Ordinary resistors, capacitors and small transistors weren't looked up one by one.
+- **TPS25730D, the USB-C chip (U12):** LCSC had only 45, down from about 530 in late December. Mouser had 6,597 and Digi-Key 5,667.
+- **TVS2200DRVR, the USB-C surge clamp (D1):** none at LCSC or Mouser, 150 at Digi-Key. JLCPCB can order both chips from outside distributors before assembly ("global sourcing"), which adds two to four weeks. LCSC stocks a TVS2200DRVR(ES) by ElecSuper (C49383415). We haven't compared its data with the original, so don't swap it in.
+- **ESP32-S3-DevKitC-1-N16R8:** none at Mouser (94-day lead time), and not listed at Digi-Key. It plugs in, so it doesn't hold up the boards. The N32R16V fits the same sockets and pins, but needs its own firmware build. Many sellers offer copies under the same name. Check that the two pin rows are 22.86mm apart with 22 pins each, and lay it on the paper print first.
+- **Backup for the USB-C chip:** Infineon CYPD3177. Resistors set it to 15V without programming, and it was well stocked at Mouser, Digi-Key and LCSC in December 2026. It isn't a drop-in part: it needs an external power switch and a new layout around the jack.
 - The Omega thermocouple socket comes in packs of five. SparkFun sells single ones (PRT-13612).
-- **Thin factory stock:** LCSC, JLCPCB's parts supplier, listed only a few hundred TPS25730D (Mouser and Digi-Key each had about 5,000), and its TVS2200 page read out of stock. Digi-Key had the TVS2200. JLCPCB can also order parts from outside distributors, which adds two to four weeks. Check all three before ordering.
-- **About $135 each for five units, or $110 each for ten** (estimate, within about 15%). That covers every part including the screen, buttons and ESP32 board, the bare board, and JLCPCB's assembly fees. It leaves out the case, charger, shipping, tax and duty. LCSC pages gave volume prices, so the small-order prices are estimated from those.
-- That uses JLCPCB's Economic assembly, which this board fits: one side, four layers, 1.6mm thick, 50 boards at most. Standard assembly would make it about $150 or $115.
-- JLCPCB's assembly fee is mostly fixed, about $145 an order. Most of that is $3.07 for each of the 34 part types that it doesn't keep loaded on its machines.
+- **About $135 each for five units, or $110 each for ten** (a rough estimate, not a quote). That covers the electronic parts including the screen, buttons and ESP32 board, the bare board, and JLCPCB's assembly fees. It leaves out the case, screws and standoffs, charger, shipping, tax and duty. LCSC pages gave volume prices, so the small-order prices are estimated from those. The bare board price is a guess.
+- That assumes JLCPCB's Economic assembly: one side, four layers, 1.6mm thick, 50 boards at most, "standard stack-up only". **We couldn't confirm that it accepts this board's 1oz inner copper.** If it doesn't, Standard assembly makes it about $150 or $115. Don't drop to 0.5oz inner copper to save that, because the blower converter needs it for cooling.
+- JLCPCB's assembly fee is mostly fixed, about $135 to $150 an order. Most of that is $3.07 for each of the 34 part types that it doesn't keep loaded on its machines.
 - Automotive grades are used where a stocked part cost about the same. The coils (L1 to L3) are AEC-Q200.
 
 ## Connectors

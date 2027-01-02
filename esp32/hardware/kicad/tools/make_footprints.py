@@ -3,7 +3,7 @@
 Sources, all in mm:
  MJ1-2502: the recommended layout in Same Sky's datasheet, 2024-09-12.
  SRP1038A: the recommended layout in Bourns' datasheet.
- PCC-SMP: Bryan Mayland's HeaterMeter v4.3.5 library (eagle/Base/HeaterMeterPI.pretty), compared with Digi-Key's.
+ PCC-SMP: Bryan Mayland's HeaterMeter v4.3.5 library (eagle/Base/HeaterMeterPI.pretty), compared with Digi-Key's. Holes are round 1.78 as in Omega's drawing (4 x 1.77); the v4.3.5 had 1.0 x 1.7 slots.
  NHD-0216K1Z: Newhaven's drawing: 80 x 36, holes 75 x 31, 16 pins at 2.54 with pin 1 at 8.0 from the left and 2.5 from the top.
  TL6300: the recommended layout in E-Switch's datasheet.
  ESP32-S3-DevKitC-1: Espressif's KiCad library: two rows of 22 pins, 22.86 apart. Pads 23-44 here follow header J3 from the antenna end."""
@@ -36,7 +36,7 @@ f.box(-5.5, -5, 5.5, 5, "F.Fab", .1); f.box(-7.05, -5.5, 7.05, 5.5, "F.CrtYd", .
 f.save(-6.6, 6.6)
 
 f = F("Omega_PCC-SMP", "Miniature thermocouple socket, Omega PCC-SMP. Pad 1 yellow +, pad 2 red -. The two front posts are mounting only. Board edge at y=-15.24, as on the v4.3", "through_hole")
-f.hole(1, -6.858, 0, 2, 2.7, 1, 1.7); f.hole(2, 6.858, 0, 2, 2.7, 1, 1.7); f.hole("", -7.874, -13.462, 2, 2.7, 1, 1.7); f.hole("", 7.874, -13.462, 2, 2.7, 1, 1.7)
+f.hole(1, -6.858, 0, 2.7, 2.7, 1.78); f.hole(2, 6.858, 0, 2.7, 2.7, 1.78); f.hole("", -7.874, -13.462, 2.7, 2.7, 1.78); f.hole("", 7.874, -13.462, 2.7, 2.7, 1.78)
 f.poly([(-7.62, -11.8), (-7.62, -1.6)], "F.SilkS"); f.poly([(7.62, -11.8), (7.62, -1.6)], "F.SilkS"); f.poly([(-5.6, 1.27), (5.6, 1.27)], "F.SilkS"); f.box(-7.62, -19.05, 7.62, 1.27, "F.Fab", .1); f.box(-9.2, -15.2, 9.2, 1.7, "F.CrtYd", .05)
 f.save(2.6, -7)
 
